@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+// it prompts the user for monjog name, count and price
+// if the monjog name is not part of the Codes (which holds the monjogs prices)
+// prompts the user for the prices which can be either price tag or price value
+// the price tag should be defined before hand
+// the monjogs map will be inplace
+func getMonjogsFromUser2() {
+}
+
 // prompts the user for the price. the question is used to convey to the user in what
 // context is the price going to be used for (material_price, monjog_price or ...).
 // it returns the price either as an price tag or an float64
