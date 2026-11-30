@@ -31,6 +31,7 @@ func init() {
 	addTablePage("Table")
 	addTodoPage("TODO")
 	addOperationStatusPage("OperationStatus")
+	addItemsPage("Items")
 	addMultiplierPage("WorksToTable", func() {
 		// set up the table and draw it
 		PrintWorkTable(App.Results.ValFloat) // TODO: this name will change in the future
