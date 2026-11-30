@@ -12,9 +12,11 @@ type validateStringInput func(in string) (correct bool, msg string)
 
 var currentStringValidator validateStringInput = defaultStringValidator
 
+var Valid string = "✓ Valid"
+
 // accept any argument
 var defaultStringValidator validateStringInput = func(in string) (correct bool, msg string) {
-	return true, "✓ Valid"
+	return true, Valid
 
 	//return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", trimmed)
 }
