@@ -47,7 +47,7 @@ func updateSuggestions(currentText string) {
 
 // this function is used to update the suggestions of the prompting functions table of necessary
 // the function is designed to run on a seperate goroutine before App.Run is called.
-// IMPORTANT NOTE: the data must come from the UpdatePromptOptions channel
+// IMPORTANT NOTE: the data must come from the PromptOptions channel
 // if no data is recieved it will result in a hanging channel and a sleep goroutine
 func UpdatePromptOptions() {
 	for {
