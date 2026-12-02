@@ -35,6 +35,7 @@ func addStartingPage(page_name string) {
 		{ID: "WriteWorksToFile", Label: "Write Work Prices to File"},
 		{ID: "Select", Label: "Select Work Name"},
 		{ID: "Items", Label: "Add Items"},
+		{ID: "Items2", Label: "Add Items2"},
 		{ID: "C", Label: "Settings & Config"},
 		{ID: "Exit", Label: "Exit the App"},
 	}
@@ -64,8 +65,11 @@ func addStartingPage(page_name string) {
 				App.pages.SwitchToPage("Select")
 				// TODO: reset the validator
 			case "Items":
-				ItemsChan <- []Item{}
+				ItemsChan <- []Item{{"49304", "12", "1243"}, {"bardia"}}
 				App.pages.SwitchToPage("Items")
+			case "Items2":
+				ItemsChan2 <- []Item{{"DSJKLD", "ewfwsc"}}
+				App.pages.SwitchToPage("Items2")
 			case "Exit":
 				App.app.Stop() // TODO: add a clean up function for saving and stuff if needed
 			default:

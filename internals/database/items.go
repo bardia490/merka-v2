@@ -1,8 +1,12 @@
 package database
 
+// the page in this file is used to recieve or modify items like
+// monjogs with name, prices and count
+
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -10,666 +14,395 @@ import (
 	"github.com/rivo/tview"
 )
 
-// the page in this file is used to recieve or modify items like
-// monjogs with name, prices and count
+var (
+	ErrNameEmpty  = errors.New("✗ Name cannot be empty")
+	ErrCountEmpty = errors.New("✗ Count cannot be empty")
+	ErrCountValue = errors.New("✗ Count has to be bigger than zero")
+	ErrPriceEmpty = errors.New("✗ Price cannot be empty")
+	ErrPriceValue = errors.New("✗ Could not convert value to either PriceTag or number")
+)
 
-type Item struct {
-	name        string
-	name_err    error
-	count       string
-	count_value int
-	count_err   error
-	price       string
-	price_val   Price
-	price_err   error
-}
+// Errors are derived from the text, never stored, so they can't go stale.
+// Consumers of the data call ParseCount / ParsePrice to get typed values.
 
-var items []Item                        // global state for the items
-var ItemsChan = make(chan []Item)       // a channel used for recieving and sending the information needed for this widget
-var item_list *tview.List               // a list showing each items name or number (if name hasn't been set yet)
-var item_form *tview.Form               // a form showing each items appropiate information
-var item_status *tview.TextView         // changed from *tview.List so the status text can wrap
-var name_input_field *tview.InputField  // the name input field
-var count_input_field *tview.InputField // the count input field
-var price_input_field *tview.InputField // the price input field
-
-// while true, the input fields' "changed" callbacks are ignored.
-// updateDraw calls SetText on the fields, which fires those callbacks,
-// and they used to overwrite the stored item data.
-var populating bool
-
-// the three status rows (name, count, price) are stored here and
-// rendered together into item_status, because a TextView has one text value.
-var statusLines [3]string
-
-// // usefull errors
-var NAME_EMPTY_ERR error = errors.New("✗ Name cannot be empty")
-var COUNT_EMPTY_ERR error = errors.New("✗ Count cannot be empty")
-var COUNT_VALUE_ERR error = errors.New("✗ Count has to be bigger than zero")
-var PRICE_EMPTY_ERR error = errors.New("✗ Price cannot be empty")
-var PRICE_VALUE_ERR error = errors.New("✗ Could not convert value to either PriceTag or number")
-
-func getErrText(err error) string {
-	if err == nil {
-		return Valid
+func validateName(s string) error {
+	if s == "" {
+		return ErrNameEmpty
 	}
-	return err.Error()
+	return nil
 }
 
-// helper that returns the label shown in the list for an item
-func itemLabel(it Item) string {
-	if it.name == "" {
+func ParseCount(s string) (int, error) {
+	if s == "" {
+		return 0, ErrCountEmpty
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n <= 0 {
+		return 0, ErrCountValue
+	}
+	return n, nil
+}
+
+func ParsePrice(s string) (Price, error) {
+	var p Price
+	if s == "" {
+		return p, ErrPriceEmpty
+	}
+	if v, err := strconv.ParseFloat(s, 64); err == nil {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return p, ErrPriceValue
+		}
+		p.Kind, p.Value = PriceValue, v
+		return p, nil
+	}
+	if _, ok := db.PriceTags[s]; !ok {
+		return p, ErrPriceValue
+	}
+	p.Kind, p.Tag = PriceTag, s
+	return p, nil
+}
+
+type fieldSpec struct {
+	Label    string
+	Accept   func(text string, last rune) bool // nil = accept anything
+	Validate func(string) error
+}
+
+var (
+	nameField  = fieldSpec{"Name", nil, validateName}
+	countField = fieldSpec{"Count", tview.InputFieldInteger, func(s string) error { _, err := ParseCount(s); return err }}
+	priceField = fieldSpec{"Price", nil, func(s string) error { _, err := ParsePrice(s); return err }}
+)
+
+// Item holds one raw string per field, in the order of the page's specs.
+// Field 0 is always the one shown in the list.
+type Item []string
+
+type itemPage struct {
+	specs      []fieldSpec
+	Chan       chan []Item // send existing items (or an empty slice) here
+	items      []Item
+	list       *tview.List
+	form       *tview.Form
+	status     *tview.TextView
+	inputs     []*tview.InputField
+	populating bool // while true, input callbacks are ignored
+}
+
+func newItemPage(specs ...fieldSpec) *itemPage {
+	return &itemPage{specs: specs, Chan: make(chan []Item)}
+}
+
+// the two pages
+var (
+	itemsPage  = newItemPage(nameField, countField, priceField)
+	items2Page = newItemPage(nameField, priceField)
+
+	ItemsChan  = itemsPage.Chan
+	ItemsChan2 = items2Page.Chan
+)
+
+func UpdateItemsList()          { itemsPage.run() }
+func UpdateItemsList2()         { items2Page.run() }
+func addItemsPage(name string)  { itemsPage.build(name) }
+func addItemsPage2(name string) { items2Page.build(name) }
+
+func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
+
+func (p *itemPage) label(it Item) string {
+	if it[0] == "" {
 		return "  • New Item"
 	}
-	return "  • " + it.name
+	return "  • " + tview.Escape(it[0])
 }
 
-// helper that returns the selected index, or -1 if it isn't usable.
-// Prevents index-out-of-range panics in the callbacks.
-func currentIndex() int {
-	i := item_list.GetCurrentItem()
-	if i < 0 || i >= len(items) {
+// selected index or -1
+func (p *itemPage) current() int {
+	i := p.list.GetCurrentItem()
+	if i < 0 || i >= len(p.items) {
 		return -1
 	}
 	return i
 }
 
-// one place to add a row to the list. The selected handler now only
-// moves focus to the form. Before, it called updateItemName("") etc.,
-// which wiped the item's saved data every time you pressed Enter on it.
-func addListRow(label string) {
-	item_list.AddItem(label, "", 0, func() {
-		App.app.SetFocus(item_form)
-	})
+func (p *itemPage) addRow(label string) {
+	p.list.AddItem(label, "", 0, func() { App.app.SetFocus(p.form) })
 }
 
-// writes one status row (label + message) and redraws the status box.
-// Valid messages are green, errors are red, and the label is cyan.
-// The TextView wraps long messages to the box width.
-func setStatus(row int, label, text string) {
-	color := colError
-	if text == Valid {
-		color = colSuccess
-	}
-	statusLines[row] = fmt.Sprintf("[#%06x]%s[-]\n[#%06x]%s[-]",
-		colCyan.Hex(), label, color.Hex(), text)
-	item_status.SetText(strings.Join(statusLines[:], "\n\n"))
-}
-
-// if items already exist the user can use the ItemsChan to draw them on the screen
-// if the items don't exist the user should send and empty slice and the function
-// will handle the empty items
-// the function is designed to run on a seperate goroutine before App.Run is called.
-// IMPORTANT NOTE: the data must come from the ItemsChan channel
-// if no data is recieved it will result in a hanging channel and a sleep goroutine
-func UpdateItemsList() {
-	// runs forever so we can call this function multiple times during the apps use time
+// must be called from the UI goroutine
+func (p *itemPage) run() {
 	for {
-		received := <-ItemsChan
-		// all widget access (including addTempItem) now happens inside
-		// QueueUpdateDraw. tview widgets are not thread-safe, so touching
-		// them from this goroutine was a race.
+		received := <-p.Chan
 		App.app.QueueUpdateDraw(func() {
-			items = received
-			populating = true // don't let rebuilding the list trigger callbacks
-
-			// rebuild the list from the received items. Before, loaded
-			// items were never added to the list, so SetItemText did nothing.
-			item_list.Clear()
-			for _, it := range items {
-				addListRow(itemLabel(it))
+			// copy so UI edits don't mutate the sender's data
+			p.items = make([]Item, len(received), max(len(received), 10))
+			for i, it := range received {
+				c := p.newItem()
+				copy(c, it)
+				p.items[i] = c
 			}
-			populating = false
-
-			if len(items) == 0 {
-				items = make([]Item, 0, 10)
-				addTempItem()
+			prev := p.populating
+			p.populating = true
+			p.list.Clear()
+			for _, it := range p.items {
+				p.addRow(p.label(it))
 			}
-			item_list.SetCurrentItem(0)
-			updateDraw(0)
+			p.populating = prev
+
+			if len(p.items) == 0 {
+				p.add()
+			}
+			p.list.SetCurrentItem(0)
+			for index := range p.items {
+				p.draw(index)
+			}
 		})
 	}
 }
 
-// updates the item_form based on the index of the item being displayed
-func updateDraw(index int) {
-	// bounds check
-	if index < 0 || index >= len(items) {
+// shows item `index` in the form and status box
+func (p *itemPage) draw(index int) {
+	if index < 0 || index >= len(p.items) {
 		return
 	}
-	// block the field callbacks while we fill the fields, otherwise
-	// SetText writes the values into whatever item is "current"
-	prev := populating // TODO: test and make sure this doesn't cause a problem
-	populating = true
-	defer func() { populating = prev }()
+	prev := p.populating
+	p.populating = true
+	defer func() { p.populating = prev }()
 
-	item_list.SetItemText(index, itemLabel(items[index]), "")
-	// update the fields with appropiate item values
-	name_input_field.SetText(items[index].name)
-	count_input_field.SetText(items[index].count)
-	price_input_field.SetText(items[index].price)
-	// update the status list
-	updateStatusListDraw(index)
+	it := p.items[index]
+	p.list.SetItemText(index, p.label(it), "")
+	for f, in := range p.inputs {
+		in.SetText(it[f])
+	}
+	p.renderStatus(index)
 }
 
-// shows the "empty" error for fields that have no error stored yet
-func updateStatusListDraw(index int) {
-	it := items[index]
-
-	// if no error is stored yet but the field is empty, show the "empty" error
-	nameErr := it.name_err
-	countErr := it.count_err
-	priceErr := it.price_err
-
-	setStatus(0, "Name", getErrText(nameErr))
-	setStatus(1, "Count", getErrText(countErr))
-	setStatus(2, "Price", getErrText(priceErr))
+// builds the whole status text from the item's current values
+func (p *itemPage) renderStatus(index int) {
+	var b strings.Builder
+	for f, s := range p.specs {
+		msg, col := Valid, colSuccess
+		if err := s.Validate(p.items[index][f]); err != nil {
+			msg, col = err.Error(), colError
+		}
+		if f > 0 {
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(&b, "[#%06x]%s[-]\n[#%06x]%s[-]",
+			colCyan.Hex(), s.Label, col.Hex(), tview.Escape(msg))
+	}
+	p.status.SetText(b.String())
 }
 
-func clearItems() {
-	index := item_list.GetCurrentItem()
-	items[index] = Item{
-		name_err:  NAME_EMPTY_ERR,
-		count_err: COUNT_EMPTY_ERR,
-		price_err: PRICE_EMPTY_ERR,
-	}
-	updateDraw(index)
+func (p *itemPage) add() {
+	p.items = append(p.items, p.newItem())
+	idx := len(p.items) - 1
+	p.addRow(p.label(p.items[idx]))
+	p.list.SetCurrentItem(idx)
+	p.draw(idx) // harmless if the changed func already did it
 }
 
-func addTempItem() {
-	items = append(items, Item{
-		name_err:  NAME_EMPTY_ERR,
-		count_err: COUNT_EMPTY_ERR,
-		price_err: PRICE_EMPTY_ERR,
-	})
-	idx := len(items) - 1
-	addListRow("  • New Item")
-	// select the new item. This fires the list's changed func, which
-	// calls updateDraw(idx) and clearItemss the form. Before, the form kept the
-	// previous item's text and the next keystroke edited the wrong data.
-	item_list.SetCurrentItem(idx)
+func (p *itemPage) clear() {
+	if i := p.current(); i >= 0 {
+		p.items[i] = p.newItem()
+		p.draw(i)
+	}
 }
 
-func updateItemName(name string) {
-	if populating { // ignore programmatic SetText calls
-		return
-	}
-	i := currentIndex() // safe index
-	if i < 0 {
-		return
-	}
-	// always store the name, even when empty. Before, clearItemsing the
-	// field left the old name in the struct.
-	items[i].name = name
-	// keep the list label in sync while typing
-	item_list.SetItemText(i, itemLabel(items[i]), "")
-
-	if len(name) == 0 {
-		items[i].name_err = NAME_EMPTY_ERR
-		setStatus(0, "Name", NAME_EMPTY_ERR.Error())
-		return
-	}
-	items[i].name_err = nil
-	setStatus(0, "Name", Valid)
-}
-
-func updateItemCount(count string) {
-	if populating { // ignore programmatic SetText calls
-		return
-	}
-	i := currentIndex() // safe index
-	if i < 0 {
-		return
-	}
-	// since tview.InputFieldInteger only accepts
-	// integers the following line should be valid
-	count_value, _ := strconv.Atoi(count)
-	items[i].count = count
-	items[i].count_value = count_value
-
-	if len(count) == 0 {
-		items[i].count_err = COUNT_EMPTY_ERR
-		setStatus(1, "Count", COUNT_EMPTY_ERR.Error())
-		return
-	}
-	if count_value <= 0 {
-		items[i].count_err = COUNT_VALUE_ERR
-		setStatus(1, "Count", COUNT_VALUE_ERR.Error())
-		return
-	}
-	setStatus(1, "Count", Valid)
-	items[i].count_err = nil
-}
-
-func updateItemPrice(price string) {
-	if populating { // ignore programmatic SetText calls
-		return
-	}
-	i := currentIndex() // safe index
-	if i < 0 {
-		return
-	}
-	items[i].price = price
-	if len(price) == 0 {
-		items[i].price_err = PRICE_EMPTY_ERR
-		setStatus(2, "Price", PRICE_EMPTY_ERR.Error())
-		return
-	}
-	var p Price
-	// check to see if its a float64 (PriceValue) or not
-	if val, err := strconv.ParseFloat(price, 64); err == nil {
-		p.Kind = PriceValue
-		p.Value = val
-	} else {
-		// if it wasn't float64 we will assume it was an price tag
-		// check to make sure the tag exists
-		if _, ok := db.PriceTags[price]; !ok {
-			items[i].price_err = PRICE_VALUE_ERR
-			setStatus(2, "Price", PRICE_VALUE_ERR.Error())
+// returns the changed-callback for field f
+func (p *itemPage) edited(f int) func(string) {
+	return func(text string) {
+		if p.populating {
 			return
 		}
-		p.Kind = PriceTag
-		p.Tag = price
+		i := p.current()
+		if i < 0 {
+			return
+		}
+		p.items[i][f] = text
+		if f == 0 {
+			p.list.SetItemText(i, p.label(p.items[i]), "")
+		}
+		p.renderStatus(i)
 	}
-	items[i].price_val = p
-	items[i].price_err = nil
-	setStatus(2, "Price", Valid)
 }
 
-func addItemsPage(pageName string) {
-	item_list = tview.NewList()
-	item_form = tview.NewForm()
-	item_status = tview.NewTextView()
+func (p *itemPage) build(pageName string) {
+	p.list = tview.NewList()
+	p.form = tview.NewForm()
+	p.status = tview.NewTextView()
 
-	// the whole page uses the dark background
-	item_list.SetBackgroundColor(colCardBg)
-	item_form.SetBackgroundColor(colCardBg)
+	p.list.SetBackgroundColor(colCardBg)
+	p.form.SetBackgroundColor(colCardBg)
 
-	// list box. Rounded borders and accent title, matching the form.
-	item_list.SetBorder(true).
+	p.list.SetBorder(true).
 		SetBorderColor(colBorderMuted).
 		SetTitle(" Items ").
 		SetTitleColor(colAccent).
 		SetBorderPadding(0, 0, 1, 1)
-
-	item_list.ShowSecondaryText(false).
+	p.list.ShowSecondaryText(false).
 		SetSelectedTextColor(colAccent).
 		SetSelectedBackgroundColor(colSelected).
 		SetMainTextColor(colText)
-	item_list.SetSelectedFocusOnly(true)
+	p.list.SetSelectedFocusOnly(false) // keep the highlight visible while editing
 
-	// form fields. Labels are cyan, typed text is the primary text
-	// color, and the input background is the inner card color.
-	item_form.AddInputField("Name", "", 20, nil, updateItemName).
-		AddInputField("Count", "", 20, tview.InputFieldInteger, updateItemCount).
-		AddInputField("Price", "", 20, nil, updateItemPrice).
-		AddButton("Save", nil).
-		AddButton("Clear", clearItems). // TODO: clearItems doesn't do anything right now
-		AddButton("Add Item", addTempItem)
-	item_form.SetButtonsAlign(tview.AlignCenter)
+	// form fields come straight from the specs
+	for f, s := range p.specs {
+		p.form.AddInputField(s.Label, "", 20, s.Accept, p.edited(f))
+	}
+	p.form.AddButton("Save", nil). // TODO: needs an output channel
+					AddButton("Clear", p.clear).
+					AddButton("Add Item", p.add)
+	p.form.SetButtonsAlign(tview.AlignCenter)
 
-	// form colors (labels, text, buttons and their focus state)
-	item_form.SetLabelColor(colCyan).
+	p.form.SetLabelColor(colCyan).
 		SetFieldBackgroundColor(colBg).
 		SetFieldTextColor(colText).
 		SetButtonBackgroundColor(colSelected).
 		SetButtonTextColor(colText).
 		SetButtonActivatedStyle(tcell.StyleDefault.Background(colAccent).Foreground(colBg).Bold(true)).
 		SetButtonStyle(tcell.StyleDefault.Background(colSelected).Foreground(colText))
-
-	item_form.SetBorder(true).
+	p.form.SetBorder(true).
 		SetBorderColor(colBorderMuted).
 		SetTitle(" Information ").
 		SetTitleColor(colAccent).
-		SetBorderPadding(1, 0, 1, 1) // inner padding so fields don't touch the border
+		SetBorderPadding(1, 0, 1, 1)
 
-	// get each of the important fields
-	name_input_field, _ = item_form.GetFormItemByLabel("Name").(*tview.InputField)
-	count_input_field, _ = item_form.GetFormItemByLabel("Count").(*tview.InputField)
-	price_input_field, _ = item_form.GetFormItemByLabel("Price").(*tview.InputField)
+	p.inputs = make([]*tview.InputField, len(p.specs))
+	for f := range p.specs {
+		p.inputs[f], _ = p.form.GetFormItem(f).(*tview.InputField)
+	}
 
-	// status box. Dynamic colors enable the colored labels and
-	// messages, and word wrap lets long error messages flow onto new lines.
-	item_status.SetDynamicColors(true).
+	p.status.SetDynamicColors(true).
 		SetWrap(true).
 		SetWordWrap(true).
 		SetTextColor(colText).
 		SetBackgroundColor(colCardBg)
-	item_status.SetBorder(true).
+	p.status.SetBorder(true).
 		SetBorderColor(colBorderMuted).
 		SetTitle(" Status ").
 		SetTitleColor(colAccent).
 		SetBorderPadding(1, 0, 1, 1)
 
-	// initial status rows before any item is selected
-	setStatus(0, "Name", Valid)
-	setStatus(1, "Count", Valid)
-	setStatus(2, "Price", Valid)
+	p.list.SetChangedFunc(func(index int, _, _ string, _ rune) { p.draw(index) })
 
-	// when the highlighted item changes, show that item's data
-	item_list.SetChangedFunc(func(index int, mainText, secondaryText string, shortcut rune) {
-		updateDraw(index)
-	})
-
-	box_widths := 15
-	box_heights := 20
+	const boxW, boxH = 15, 20
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(nil, 0, 1, false).
 		AddItem(tview.NewFlex().SetDirection(tview.FlexColumn).
-			AddItem(nil, 0, 1, true).
-			AddItem(item_list, box_widths+5, 0, true).
-			AddItem(item_form, 2*box_widths+2, 0, true).
-			AddItem(item_status, box_widths+15, 0, true).
-			AddItem(nil, 0, 1, true),
-			box_heights, 1, true,
-		).
+			AddItem(nil, 0, 1, false).
+			AddItem(p.list, boxW+5, 0, true).
+			AddItem(p.form, 2*boxW+2, 0, true).
+			AddItem(p.status, boxW+15, 0, true).
+			AddItem(nil, 0, 1, false),
+			boxH, 1, true).
 		AddItem(nil, 0, 1, false)
-	layout.SetBackgroundColor(colBg) // page background
+	layout.SetBackgroundColor(colBg)
 	App.pages.AddPage(pageName, layout, true, false)
 }
 
-// TODO: this next section is going to add an page for adding item values
-// such as materials and their prices and other stuff like that. BUT this will
-// (and should) not stay this way and will definitly chnage in the future. I
-// will probably merge the implementations into one interface with different
-// implementations
-
-type Item2 struct {
-	name      string
-	name_err  error
-	price     string
-	price_val Price
-	price_err error
-}
-
-var items2 []Item2                       // global state for the items
-var ItemsChan2 = make(chan []Item2)      // a channel used for recieving and sending the information needed for this widget
-var item_list2 *tview.List               // a list showing each items2 name or number (if name hasn't been set yet)
-var item_form2 *tview.Form               // a form showing each items2 appropiate information
-var item_status2 *tview.TextView         // changed from *tview.List so the status text can wrap
-var name_input_field2 *tview.InputField  // the name input field
-var price_input_field2 *tview.InputField // the price input field
-
-// while true, the input fields' "changed" callbacks are ignored.
-// updateDraw calls SetText on the fields, which fires those callbacks,
-// and they used to overwrite the stored item data.
-var populating2 bool
-
-// the two status rows (name, price) are stored here and
-// rendered together into item_status2, because a TextView has one text value.
-var statusLines2 [2]string
-
-// helper that returns the label shown in the list for an item
-func itemLabel2(it Item2) string {
-	if it.name == "" {
-		return "  • New Item"
-	}
-	return "  • " + it.name
-}
-
-// helper that returns the selected index, or -1 if it isn't usable.
-// Prevents index-out-of-range panics in the callbacks.
-func currentIndex2() int {
-	i := item_list2.GetCurrentItem()
-	if i < 0 || i >= len(items2) {
-		return -1
-	}
-	return i
-}
-
-// one place to add a row to the list. The selected handler now only
-// moves focus to the form. Before, it called updateItemName("") etc.,
-// which wiped the item's saved data every time you pressed Enter on it.
-func addListRow2(label string) {
-	item_list2.AddItem(label, "", 0, func() {
-		App.app.SetFocus(item_form2)
-	})
-}
-
-// writes one status row (label + message) and redraws the status box.
-// Valid messages are green, errors are red, and the label is cyan.
-// The TextView wraps long messages to the box width.
-func setStatus2(row int, label, text string) {
-	color := colError
-	if text == Valid {
-		color = colSuccess
-	}
-	statusLines2[row] = fmt.Sprintf("[#%06x]%s[-]\n[#%06x]%s[-]",
-		colCyan.Hex(), label, color.Hex(), text)
-	item_status2.SetText(strings.Join(statusLines2[:], "\n\n"))
-}
-
-// if items2 already exist the user can use the ItemsChan to draw them on the screen
-// if the items2 don't exist the user should send and empty slice and the function
-// will handle the empty items2
-// the function is designed to run on a seperate goroutine before App.Run is called.
-// IMPORTANT NOTE: the data must come from the ItemsChan channel
-// if no data is recieved it will result in a hanging channel and a sleep goroutine
-func UpdateItemsList2() {
-	// runs forever so we can call this function multiple times during the apps use time
-	for {
-		received := <-ItemsChan2
-		// all widget access (including addTempItem) now happens inside
-		// QueueUpdateDraw. tview widgets are not thread-safe, so touching
-		// them from this goroutine was a race.
-		App.app.QueueUpdateDraw(func() {
-			items2 = received
-			populating2 = true // don't let rebuilding the list trigger callbacks
-
-			// rebuild the list from the received items2. Before, loaded
-			// items2 were never added to the list, so SetItemText did nothing.
-			item_list2.Clear()
-			for _, it := range items2 {
-				addListRow2(itemLabel2(it))
-			}
-			populating2 = false
-
-			if len(items2) == 0 {
-				items2 = make([]Item2, 0, 10)
-				addTempItem2()
-			}
-			item_list2.SetCurrentItem(0)
-			updateDraw2(0)
-		})
-	}
-}
-
-// updates the item_form2 based on the index of the item being displayed
-func updateDraw2(index int) {
-	// bounds check
-	if index < 0 || index >= len(items2) {
-		return
-	}
-	// block the field callbacks while we fill the fields, otherwise
-	// SetText writes the values into whatever item is "current"
-	prev := populating2
-	populating2 = true
-	defer func() { populating2 = prev }()
-
-	item_list2.SetItemText(index, itemLabel2(items2[index]), "")
-	// update the fields with appropiate item values
-	name_input_field2.SetText(items2[index].name)
-	price_input_field2.SetText(items2[index].price)
-	// update the status list
-	updateStatusListDraw2(index)
-}
-
-// shows the "empty" error for fields that have no error stored yet
-func updateStatusListDraw2(index int) {
-	it := items2[index]
-
-	nameErr := it.name_err
-	priceErr := it.price_err
-
-	setStatus2(0, "Name", getErrText(nameErr))
-	setStatus2(1, "Price", getErrText(priceErr))
-}
-
-func clearItems2() {
-	index := item_list2.GetCurrentItem()
-	items2[index] = Item2{
-		name_err:  NAME_EMPTY_ERR,
-		price_err: PRICE_EMPTY_ERR,
-	}
-	updateDraw2(index)
-}
-
-func addTempItem2() {
-	items2 = append(items2, Item2{
-		name_err:  NAME_EMPTY_ERR,
-		price_err: PRICE_EMPTY_ERR,
-	})
-	idx := len(items2) - 1
-	addListRow2("  • New Item2")
-	// select the new item. This fires the list's changed func, which
-	// calls updateDraw(idx) and clearItemss the form. Before, the form kept the
-	// previous item's text and the next keystroke edited the wrong data.
-	item_list2.SetCurrentItem(idx)
-}
-
-func updateItemName2(name string) {
-	if populating2 { // ignore programmatic SetText calls
-		return
-	}
-	i := currentIndex2() // safe index
-	if i < 0 {
-		return
-	}
-	// always store the name, even when empty. Before, clearItemsing the
-	// field left the old name in the struct.
-	items2[i].name = name
-	// keep the list label in sync while typing
-	item_list2.SetItemText(i, itemLabel2(items2[i]), "")
-
-	if len(name) == 0 {
-		items2[i].name_err = NAME_EMPTY_ERR
-		setStatus2(0, "Name", NAME_EMPTY_ERR.Error())
-		return
-	}
-	items2[i].name_err = nil
-	setStatus2(0, "Name", Valid)
-}
-
-func updateItemPrice2(price string) {
-	if populating2 { // ignore programmatic SetText calls
-		return
-	}
-	i := currentIndex2() // safe index
-	if i < 0 {
-		return
-	}
-	items2[i].price = price
-	if len(price) == 0 {
-		items2[i].price_err = PRICE_EMPTY_ERR
-		setStatus2(1, "Price", PRICE_EMPTY_ERR.Error())
-		return
-	}
-	var p Price
-	// check to see if its a float64 (PriceValue) or not
-	if val, err := strconv.ParseFloat(price, 64); err == nil {
-		p.Kind = PriceValue
-		p.Value = val
-	} else {
-		// if it wasn't float64 we will assume it was an price tag
-		// check to make sure the tag exists
-		if _, ok := db.PriceTags[price]; !ok {
-			items2[i].price_err = PRICE_VALUE_ERR
-			setStatus2(1, "Price", PRICE_VALUE_ERR.Error())
-			return
-		}
-		p.Kind = PriceTag
-		p.Tag = price
-	}
-	items2[i].price_val = p
-	items2[i].price_err = nil
-	setStatus2(1, "Price", Valid)
-}
-
-func addItemsPage2(pageName string) {
-	item_list2 = tview.NewList()
-	item_form2 = tview.NewForm()
-	item_status2 = tview.NewTextView()
-
-	// the whole page uses the dark background
-	item_list2.SetBackgroundColor(colCardBg)
-	item_form2.SetBackgroundColor(colCardBg)
-
-	// list box. Rounded borders and accent title, matching the form.
-	item_list2.SetBorder(true).
-		SetBorderColor(colBorderMuted).
-		SetTitle(" Items ").
-		SetTitleColor(colAccent).
-		SetBorderPadding(0, 0, 1, 1)
-
-	item_list2.ShowSecondaryText(false).
-		SetSelectedTextColor(colAccent).
-		SetSelectedBackgroundColor(colSelected).
-		SetMainTextColor(colText)
-	item_list2.SetSelectedFocusOnly(true)
-
-	// form fields. Labels are cyan, typed text is the primary text
-	// color, and the input background is the inner card color.
-	item_form2.AddInputField("Name", "", 20, nil, updateItemName2).
-		AddInputField("Price", "", 20, nil, updateItemPrice2).
-		AddButton("Save", nil).
-		AddButton("Clear", clearItems2).
-		AddButton("Add Item", addTempItem2)
-	item_form2.SetButtonsAlign(tview.AlignCenter)
-
-	// form colors (labels, text, buttons and their focus state)
-	item_form2.SetLabelColor(colCyan).
-		SetFieldBackgroundColor(colBg).
-		SetFieldTextColor(colText).
-		SetButtonBackgroundColor(colSelected).
-		SetButtonTextColor(colText).
-		SetButtonActivatedStyle(tcell.StyleDefault.Background(colAccent).Foreground(colBg).Bold(true)).
-		SetButtonStyle(tcell.StyleDefault.Background(colSelected).Foreground(colText))
-
-	item_form2.SetBorder(true).
-		SetBorderColor(colBorderMuted).
-		SetTitle(" Information ").
-		SetTitleColor(colAccent).
-		SetBorderPadding(1, 0, 1, 1) // inner padding so fields don't touch the border
-
-	// get each of the important fields
-	name_input_field2, _ = item_form2.GetFormItemByLabel("Name").(*tview.InputField)
-	price_input_field2, _ = item_form2.GetFormItemByLabel("Price").(*tview.InputField)
-
-	// status box. Dynamic colors enable the colored labels and
-	// messages, and word wrap lets long error messages flow onto new lines.
-	item_status2.SetDynamicColors(true).
-		SetWrap(true).
-		SetWordWrap(true).
-		SetTextColor(colText).
-		SetBackgroundColor(colCardBg)
-	item_status2.SetBorder(true).
-		SetBorderColor(colBorderMuted).
-		SetTitle(" Status ").
-		SetTitleColor(colAccent).
-		SetBorderPadding(1, 0, 1, 1)
-
-	// initial status rows before any item is selected
-	setStatus2(0, "Name", Valid)
-	setStatus2(1, "Price", Valid)
-
-	// when the highlighted item changes, show that item's data
-	item_list2.SetChangedFunc(func(index int, mainText, secondaryText string, shortcut rune) {
-		updateDraw2(index)
-	})
-
-	box_widths := 15
-	box_heights := 20
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(nil, 0, 1, false).
-		AddItem(tview.NewFlex().SetDirection(tview.FlexColumn).
-			AddItem(nil, 0, 1, true).
-			AddItem(item_list2, box_widths+5, 0, true).
-			AddItem(item_form2, 2*box_widths+2, 0, true).
-			AddItem(item_status2, box_widths+15, 0, true).
-			AddItem(nil, 0, 1, true),
-			box_heights, 1, true,
-		).
-		AddItem(nil, 0, 1, false)
-	layout.SetBackgroundColor(colBg) // page background
-	App.pages.AddPage(pageName, layout, true, false)
-}
+// TODO: the following comments are from a failed attemp to rewrite the widget in a more
+// flexible way. do it whenever you had time in the future
+//var ItemsNamesChan = make(chan []string)    // a channel used for recieving and sending the names needed for the widget labels
+//var ItemsValuesChan = make(chan [][]string) // a channel used for recieving and sending the Values needed for the widget labels
+//
+//type itemPage struct {
+//	// this only the label names used for rendering the names
+//	labelNames []string
+//	// this is the actuall values. every slice will contain
+//	// values for that specific value. e.g LabelValues[i][j] means
+//	// for current value for field i and item j
+//	// labelNames => [Name, Count, Price] => labelValues[ []Name, []Count, []Price]
+//	labelValues [][]string
+//	// this will contain the errors for each item in each category
+//	//e.g LabelValueErrors[i][j] means the error
+//	// for field i and item j
+//	// labelNames => [Name, Count, Price] => labelValueErrors[ []NameErrors, []CountErrors, []PriceErrors]
+//	labelValueErrors [][]error
+//	// a list showing each items name or number (if name hasn't been set yet)
+//	itemList *tview.List
+//	// a form showing each items appropiate information
+//	itemForm *tview.Form
+//	// changed from *tview.List so the status text can wrap
+//	itemStatus *tview.TextView
+//	// flag used to check if were filling in some field
+//	populating bool
+//	// used for rendering the values of the itemStatus page
+//	statuLines []string
+//}
+//
+//// global variable containing the important fields of the widget
+//var itemPageConfig itemPage
+//
+//// IMPORTANT NOTE: this function must run on a seperate goroutine before the app starts
+//// if the user has some data items ready they should use ItemsNamesChan and ItemsValuesChan
+//// to send those data to the widget so the widget can render them. if no value is present
+//// the user can send empty slices to the ItemsValuesChan but the ItemsValuesChan cannot be empty.
+//func UpdateItems() {
+//	// runs forever so we can call this function multiple times during the apps use time
+//	for {
+//		names := <-ItemsNamesChan
+//		values := <-ItemsValuesChan
+//		// all widget access (including addTempItem) now happens inside
+//		// QueueUpdateDraw. tview widgets are not thread-safe, so touching
+//		// them from this goroutine was a race.
+//		App.app.QueueUpdateDraw(func() {
+//			itemPageConfig.labelNames = make([]string, len(names))
+//			copy(itemPageConfig.labelNames, names)
+//			itemPageConfig.labelValues = make([][]string, len(values))
+//			for index, value := range values {
+//				if len(value) == 0 {
+//					itemPageConfig.labelValues[index] = make([]string, 10)
+//				} else {
+//					itemPageConfig.labelValues[index] = make([]string, len(value))
+//					copy(itemPageConfig.labelValues[index], value)
+//				}
+//			}
+//			itemPageConfig.populating = true // don't let rebuilding the list trigger callbacks
+//
+//			// rebuild the list from the received items. Before, loaded
+//			// items were never added to the list, so SetItemText did nothing.
+//			itemPageConfig.itemList.Clear()
+//			// we will use the first Label Value (a.k.a the first field values)
+//			// as the item labels.
+//			for _, it := range itemPageConfig.labelValues[0] {
+//				addListRow(itemLabel(it))
+//			}
+//			itemPageConfig.populating = false
+//
+//			if len(itemPageConfig.labelValues) == 0 {
+//				addTempItem()
+//			}
+//			itemPageConfig.itemList.SetCurrentItem(0)
+//			updateDraw(0)
+//		})
+//	}
+//}
+//
+//// helper that returns the label shown in the list for an item
+//func itemLabel(name string) (label string) {
+//	if name == "" {
+//		return "  • New Item"
+//	}
+//	return "  • " + name
+//}
+//
+//// one place to add a row to the list. The selected handler now only
+//// moves focus to the form. Before, it called updateItemName("") etc.,
+//// which wiped the item's saved data every time you pressed Enter on it.
+//func addListRow(label string) {
+//	itemPageConfig.itemList.AddItem(label, "", 0, func() {
+//		App.app.SetFocus(itemPageConfig.itemForm)
+//	})
+//}
+//
+//func addTempItem() {
+//	itemPageConfig.labelNames = append(itemPageConfig.labelNames, "")
+//	// need to add errors and values as well
+//	idx := len(items) - 1
+//	addListRow("  • New Item")
+//	// select the new item. This fires the list's changed func, which
+//	// calls updateDraw(idx) and clearItemss the form. Before, the form kept the
+//	// previous item's text and the next keystroke edited the wrong data.
+//	item_list.SetCurrentItem(idx)
+//}
