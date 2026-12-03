@@ -56,12 +56,13 @@ func UpdatePromptOptions() {
 			// in the begining the input field is empty
 			// so we don't suggest anything
 			updateSuggestions("")
+			input.SetText("")
 		})
 	}
 }
 
 // TODO: add comments
-func addPromptingPage(page_name string) {
+func addPromptingPage(page_name string, onAccept func(answer string)) {
 	// Feedback / Status Label
 	statusView := tview.NewTextView().
 		SetDynamicColors(true).
@@ -188,7 +189,7 @@ func addPromptingPage(page_name string) {
 
 			App.Results.IsValueSet = true
 			App.Results.ValString = strings.TrimSpace(text)
-			App.pages.SwitchToPage("TODO")
+			onAccept(App.Results.ValString)
 		}
 	})
 	input.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {

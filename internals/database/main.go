@@ -27,7 +27,9 @@ func init() {
 	App.pages = tview.NewPages()
 	// TODO: rename the following names
 	addStartingPage("Start")
-	addPromptingPage("Select")
+	addPromptingPage("Select", func(string) {
+		App.pages.SwitchToPage("TODO")
+	})
 	addTablePage("Table")
 	addTodoPage("TODO")
 	addOperationStatusPage("OperationStatus")
