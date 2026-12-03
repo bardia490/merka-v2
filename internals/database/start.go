@@ -61,7 +61,7 @@ func addStartingPage(page_name string) {
 					worknames[i] = workname
 					i += 1
 				}
-				PromptOptionsChan <- worknames
+				workPromptPage.Chan <- worknames
 				ValidateBasedOnOptions(worknames)
 				App.pages.SwitchToPage("Select")
 				// TODO: reset the validator

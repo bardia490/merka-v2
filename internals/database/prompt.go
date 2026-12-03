@@ -12,143 +12,152 @@ import (
 // getting user input based on some suggestions so it might be better to
 // rename them to PromptOption or something
 
-// TODO: this (probably) isn't needed anymore
-// variable for setting the possible answers (options) for prompts
-var validInputs []string
+// promptPage holds the state for a single prompting page instance
+type promptPage struct {
+	Chan            chan []string
+	validInputs     []string
+	suggestionsPane *tview.List
+	input           *tview.InputField
+	statusView      *tview.TextView
+	card            *tview.Flex
+	validator       func(string) (bool, string)
+	onAccept        func(string)
+}
 
-// A channel for recieving new version of the prompt options
-var PromptOptionsChan = make(chan []string)
-
-var suggestionsPane *tview.List
-var input *tview.InputField
+// Package-level instances for different prompt pages
+var workPromptPage = &promptPage{Chan: make(chan []string)}
+var categoryPromptPage = &promptPage{Chan: make(chan []string)}
 
 // updates what the user sees on the suggestions (right) pane
-func updateSuggestions(currentText string) {
+func (p *promptPage) updateSuggestions(currentText string) {
 	trimmed := strings.TrimSpace(currentText)
-	suggestionsPane.Clear()
+	p.suggestionsPane.Clear()
 
 	count := 0
-	for _, lang := range validInputs {
-		if trimmed == "" || strings.HasPrefix(strings.ToLower(lang), strings.ToLower(trimmed)) {
-			selectedLang := lang
+	for _, option := range p.validInputs {
+		if trimmed == "" || strings.HasPrefix(strings.ToLower(option), strings.ToLower(trimmed)) {
+			selectedOption := option
 			// AddItem sets the text and a callback fired on Click or Enter
-			suggestionsPane.AddItem("  • "+selectedLang, "", 0, func() {
-				input.SetText(selectedLang) // Fill input with chosen option
-				App.app.SetFocus(input)     // Return focus to input
+			p.suggestionsPane.AddItem("  • "+selectedOption, "", 0, func() {
+				p.input.SetText(selectedOption) // Fill input with chosen option
+				App.app.SetFocus(p.input)       // Return focus to input
 			})
 			count++
 		}
 	}
 
 	if count == 0 {
-		suggestionsPane.AddItem("  [#f38ba8]No matching Items[-]", "", 0, nil)
+		p.suggestionsPane.AddItem("  [#f38ba8]No matching Items[-]", "", 0, nil)
 	}
 }
 
-// this function is used to update the suggestions of the prompting functions table of necessary
-// the function is designed to run on a seperate goroutine before App.Run is called.
-// IMPORTANT NOTE: the data must come from the PromptOptions channel
-// if no data is recieved it will result in a hanging channel and a sleep goroutine
-func UpdatePromptOptions() {
+// run listens for new options on the channel and updates the UI
+func (p *promptPage) run() {
 	for {
-		validInputs = <-PromptOptionsChan
+		p.validInputs = <-p.Chan
 		App.app.QueueUpdateDraw(func() {
-			// in the begining the input field is empty
+			// in the beginning the input field is empty
 			// so we don't suggest anything
-			updateSuggestions("")
-			input.SetText("")
+			p.updateSuggestions("")
+			p.input.SetText("")
 		})
 	}
 }
 
-// TODO: add comments
-func addPromptingPage(page_name string, onAccept func(answer string)) {
+// build creates the UI for the prompting page
+func (p *promptPage) build(pageName string, label string, onAccept func(string), validator func(string) (bool, string)) {
+	p.onAccept = onAccept
+	p.validator = validator
+
 	// Feedback / Status Label
-	statusView := tview.NewTextView().
+	p.statusView = tview.NewTextView().
 		SetDynamicColors(true).
 		SetTextAlign(tview.AlignCenter)
-	statusView.SetBackgroundColor(colCardBg)
-	statusView.SetText("[#6c7086]Type to search. Must match a valid input.[-]")
+	p.statusView.SetBackgroundColor(colCardBg)
+	p.statusView.SetText("[#6c7086]Type to search. Must match a valid input.[-]")
 
 	// Input Field
-	input = tview.NewInputField().
-		SetLabel("  Language: ").
+	p.input = tview.NewInputField().
+		SetLabel("  " + label + ": ").
 		SetFieldWidth(28).
 		SetPlaceholder("").
 		SetPlaceholderTextColor(tcell.Color121) //colSubtext
 
 	// Styling the input field
-	input.SetLabelColor(colCyan)
-	input.SetFieldTextColor(colText)
-	input.SetFieldBackgroundColor(tcell.NewHexColor(0x313244))
-	input.SetBackgroundColor(colCardBg)
+	p.input.SetLabelColor(colCyan)
+	p.input.SetFieldTextColor(colText)
+	p.input.SetFieldBackgroundColor(tcell.NewHexColor(0x313244))
+	p.input.SetBackgroundColor(colCardBg)
 
 	mainStyle := tcell.StyleDefault.Foreground(colText).Background(colCardBg)
 	selectedStyle := tcell.StyleDefault.Foreground(colAccent).Background(tcell.NewHexColor(0x313244))
 
-	input.SetAutocompleteStyles(colCardBg, mainStyle, selectedStyle)
+	p.input.SetAutocompleteStyles(colCardBg, mainStyle, selectedStyle)
 
-	suggestionsPane = tview.NewList().
+	p.suggestionsPane = tview.NewList().
 		ShowSecondaryText(false).
 		SetSelectedTextColor(colAccent).
 		SetSelectedBackgroundColor(tcell.NewHexColor(0x313244)).
 		SetMainTextColor(colText)
 
-	suggestionsPane.SetBorder(true).
+	p.suggestionsPane.SetBorder(true).
 		SetTitle(" Available suggestions (Click / Enter to choose) ").
 		SetTitleAlign(tview.AlignCenter).
 		SetTitleColor(colAccent).
 		SetBorderColor(colAccent).
 		SetBackgroundColor(colCardBg)
 
-	suggestionsPane.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
+	p.suggestionsPane.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 		switch action {
 		case tview.MouseScrollUp:
-			cur := suggestionsPane.GetCurrentItem()
+			cur := p.suggestionsPane.GetCurrentItem()
 			if cur > 0 {
-				suggestionsPane.SetCurrentItem(cur - 1)
+				p.suggestionsPane.SetCurrentItem(cur - 1)
 			}
 			return action, nil // Event consumed
 		case tview.MouseScrollDown:
-			cur := suggestionsPane.GetCurrentItem()
-			if cur < suggestionsPane.GetItemCount()-1 {
-				suggestionsPane.SetCurrentItem(cur + 1)
+			cur := p.suggestionsPane.GetCurrentItem()
+			if cur < p.suggestionsPane.GetItemCount()-1 {
+				p.suggestionsPane.SetCurrentItem(cur + 1)
 			}
 			return action, nil // Event consumed
 		}
 		return action, event
 	})
-	suggestionsPane.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+
+	p.suggestionsPane.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
-			App.app.SetFocus(input)
+			App.app.SetFocus(p.input)
 			return nil
 		}
-		if event.Key() == tcell.KeyUp && suggestionsPane.GetCurrentItem() == 0 {
-			App.app.SetFocus(input)
+		if event.Key() == tcell.KeyUp && p.suggestionsPane.GetCurrentItem() == 0 {
+			App.app.SetFocus(p.input)
 			return nil
 		}
 		return event
 	})
-	updateSuggestions("")
+
+	p.updateSuggestions("")
+
 	// Autocomplete suggestion generator
-	input.SetAutocompleteFunc(func(currentText string) (entries []string) {
+	p.input.SetAutocompleteFunc(func(currentText string) (entries []string) {
 		currentText = strings.TrimSpace(currentText)
 		if currentText == "" {
 			return nil
 		}
-		for _, lang := range validInputs {
-			if strings.HasPrefix(strings.ToLower(lang), strings.ToLower(currentText)) {
-				entries = append(entries, lang)
+		for _, option := range p.validInputs {
+			if strings.HasPrefix(strings.ToLower(option), strings.ToLower(currentText)) {
+				entries = append(entries, option)
 			}
 		}
 		return entries
 	})
 
 	// Outer card container to handle the dynamic border color
-	card := tview.NewFlex().
+	p.card = tview.NewFlex().
 		SetDirection(tview.FlexRow)
 
-	card.SetBorder(true).
+	p.card.SetBorder(true).
 		SetTitle(" 🚀 SELECT AN OPTION ").
 		SetTitleColor(colAccent).
 		SetBorderColor(colAccent).
@@ -156,46 +165,47 @@ func addPromptingPage(page_name string, onAccept func(answer string)) {
 		SetBorderPadding(1, 1, 2, 2)
 
 	//  Real-Time Validator (Fires on every keystroke)
-	input.SetChangedFunc(func(text string) {
-		updateSuggestions(text)
+	p.input.SetChangedFunc(func(text string) {
+		p.updateSuggestions(text)
 		if strings.TrimSpace(text) == "" {
-			card.SetBorderColor(colAccent)
-			statusView.SetText("[#6c7086]Type to search. Must match a valid Option.[-]")
+			p.card.SetBorderColor(colAccent)
+			p.statusView.SetText("[#6c7086]Type to search. Must match a valid Option.[-]")
 			return
 		}
 
-		isValid, msg := currentStringValidator(text)
+		isValid, msg := p.validator(text)
 		if isValid {
-			card.SetBorderColor(colSuccess)
-			statusView.SetText(fmt.Sprintf("[%s]%s[-]", colSuccess.TrueColor().String(), msg))
+			p.card.SetBorderColor(colSuccess)
+			p.statusView.SetText(fmt.Sprintf("[%s]%s[-]", colSuccess.TrueColor().String(), msg))
 		} else {
-			card.SetBorderColor(colError)
-			statusView.SetText(fmt.Sprintf("[%s]%s[-]", colError.TrueColor().String(), msg))
+			p.card.SetBorderColor(colError)
+			p.statusView.SetText(fmt.Sprintf("[%s]%s[-]", colError.TrueColor().String(), msg))
 		}
 	})
 
 	// Submit Validation (Fires on Enter)
-	input.SetDoneFunc(func(key tcell.Key) {
+	p.input.SetDoneFunc(func(key tcell.Key) {
 		switch key {
 		case tcell.KeyEnter:
-			text := input.GetText()
-			isValid, msg := currentStringValidator(text)
+			text := p.input.GetText()
+			isValid, msg := p.validator(text)
 
 			if !isValid {
-				card.SetBorderColor(colError)
-				statusView.SetText(fmt.Sprintf("[%s]Cannot submit! %s[-]", colError.TrueColor().String(), msg))
+				p.card.SetBorderColor(colError)
+				p.statusView.SetText(fmt.Sprintf("[%s]Cannot submit! %s[-]", colError.TrueColor().String(), msg))
 				return
 			}
 
 			App.Results.IsValueSet = true
 			App.Results.ValString = strings.TrimSpace(text)
-			onAccept(App.Results.ValString)
+			p.onAccept(App.Results.ValString)
 		}
 	})
-	input.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+
+	p.input.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyDown || event.Key() == tcell.KeyTab {
-			if suggestionsPane.GetItemCount() > 0 {
-				App.app.SetFocus(suggestionsPane)
+			if p.suggestionsPane.GetItemCount() > 0 {
+				App.app.SetFocus(p.suggestionsPane)
 				return nil
 			}
 		}
@@ -210,10 +220,10 @@ func addPromptingPage(page_name string, onAccept func(answer string)) {
 	hints.SetText("[#6c7086][Tab/↓] Autocomplete   [Enter] Submit   [Esc] Quit[-]")
 
 	// Assemble card elements
-	card.
-		AddItem(input, 1, 0, true).
+	p.card.
+		AddItem(p.input, 1, 0, true).
 		AddItem(tview.NewBox().SetBackgroundColor(colCardBg), 1, 0, false).
-		AddItem(statusView, 1, 0, false).
+		AddItem(p.statusView, 1, 0, false).
 		AddItem(tview.NewBox().SetBackgroundColor(colCardBg), 1, 0, false).
 		AddItem(hints, 1, 0, false)
 
@@ -224,15 +234,30 @@ func addPromptingPage(page_name string, onAccept func(answer string)) {
 		AddItem(tview.NewFlex().
 			SetDirection(tview.FlexColumnCSS). // set the main axis to columns
 			AddItem(nil, 0, 1, false).
-			AddItem(card, 9, 0, true).
+			AddItem(p.card, 9, 0, true).
 			AddItem(nil, 0, 1, false),
 			0, 1, true,
 		).
-		AddItem(suggestionsPane, 0, 1, false) // blank
+		AddItem(p.suggestionsPane, 0, 1, false) // blank
 
 	layout.SetBackgroundColor(colBg)
-	// capture func(event *tcell.EventKey) *tcell.EventKey
 
-	//func (p *Pages) AddPage(name string, item Primitive, resize, visible bool) *Pages
-	App.pages.AddPage(page_name, layout, true, false)
+	App.pages.AddPage(pageName, layout, true, false)
+
+	// Start the channel listener goroutine AFTER widgets are initialized
+	go p.run()
+}
+
+// Convenience functions for creating specific prompt pages
+func addWorkPrompt(pageName string, onAccept func(string)) {
+	workPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
+}
+
+func addCategoryPrompt(pageName string, onAccept func(string)) {
+	categoryPromptPage.build(pageName, "Category", onAccept, currentStringValidator)
+}
+
+// Legacy compatibility wrapper (if needed)
+func addPromptingPage(pageName string, onAccept func(string)) {
+	addWorkPrompt(pageName, onAccept)
 }
