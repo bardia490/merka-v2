@@ -37,6 +37,7 @@ func addStartingPage(page_name string) {
 		{ID: "Items", Label: "Add Items"},
 		{ID: "Items2", Label: "Add Items2"},
 		{ID: "Items3", Label: "Add Items3"},
+		{ID: "AddWork", Label: "Add Work"},
 		{ID: "C", Label: "Settings & Config"},
 		{ID: "Exit", Label: "Exit the App"},
 	}
@@ -61,6 +62,7 @@ func addStartingPage(page_name string) {
 					worknames[i] = workname
 					i += 1
 				}
+				//workPromptPage.Chan <- worknames
 				workPromptPage.Chan <- worknames
 				ValidateBasedOnOptions(worknames)
 				App.pages.SwitchToPage("Select")
@@ -74,6 +76,10 @@ func addStartingPage(page_name string) {
 			case "Items3":
 				ItemsChan3 <- []Item{}
 				App.pages.SwitchToPage("Items3")
+			case "AddWork":
+				workPromptPage2.Chan <- []string{}
+				App.pages.SwitchToPage("AddWork")
+				//App.pages.SwitchToPage("TODO")
 			case "Exit":
 				App.app.Stop() // TODO: add a clean up function for saving and stuff if needed
 			default:

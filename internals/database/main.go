@@ -39,9 +39,6 @@ func init() {
 	addItemsPage2("Items2", func([]Item) {
 		App.pages.SwitchToPage("TODO")
 	})
-	addItemsPage3("Items3", func([]Item) {
-		App.pages.SwitchToPage("TODO")
-	})
 	addMultiplierPage("WorksToTable", func() {
 		// set up the table and draw it
 		PrintWorkTable(App.Results.ValFloat) // TODO: this name will change in the future
@@ -53,6 +50,16 @@ func init() {
 		OperationNameChan <- "Writing work prices to file"
 		OperationErrorChan <- nil
 		App.pages.SwitchToPage("OperationStatus")
+	})
+	addGetMonjogsPage("getMonjogs", func([]Item) {
+		App.pages.SwitchToPage("TODO")
+	})
+	addItemsPage3("Items3", func([]Item) {
+		App.pages.SwitchToPage("TODO")
+	})
+	addWorkPrompt2("AddWork", func(answer string) {
+		GetMonjogsChan <- []Item{}
+		App.pages.SwitchToPage("getMonjogs")
 	})
 }
 
