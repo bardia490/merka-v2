@@ -24,8 +24,6 @@ func main() {
 	go database.UpdateTableContents()
 	go database.UpdatePromptOptions()
 	go database.UpdateStatusMessage()
-	go database.UpdateItemsList()
-	go database.UpdateItemsList2()
 	if err := database.Run(); err != nil {
 		fmt.Printf("app couldn't run because of: %s", err.Error())
 		os.Exit(1)

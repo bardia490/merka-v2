@@ -36,6 +36,7 @@ func addStartingPage(page_name string) {
 		{ID: "Select", Label: "Select Work Name"},
 		{ID: "Items", Label: "Add Items"},
 		{ID: "Items2", Label: "Add Items2"},
+		{ID: "Items3", Label: "Add Items3"},
 		{ID: "C", Label: "Settings & Config"},
 		{ID: "Exit", Label: "Exit the App"},
 	}
@@ -70,6 +71,9 @@ func addStartingPage(page_name string) {
 			case "Items2":
 				ItemsChan2 <- []Item{{"DSJKLD", "ewfwsc"}}
 				App.pages.SwitchToPage("Items2")
+			case "Items3":
+				ItemsChan3 <- []Item{}
+				App.pages.SwitchToPage("Items3")
 			case "Exit":
 				App.app.Stop() // TODO: add a clean up function for saving and stuff if needed
 			default:

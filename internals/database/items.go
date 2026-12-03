@@ -87,6 +87,7 @@ type itemPage struct {
 	status     *tview.TextView
 	inputs     []*tview.InputField
 	populating bool // while true, input callbacks are ignored
+	onSave     func([]Item)
 }
 
 func newItemPage(specs ...fieldSpec) *itemPage {
@@ -97,15 +98,18 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 var (
 	itemsPage  = newItemPage(nameField, countField, priceField)
 	items2Page = newItemPage(nameField, priceField)
+	items3Page = newItemPage(nameField, countField)
 
 	ItemsChan  = itemsPage.Chan
 	ItemsChan2 = items2Page.Chan
+	ItemsChan3 = items3Page.Chan
 )
 
-func UpdateItemsList()          { itemsPage.run() }
-func UpdateItemsList2()         { items2Page.run() }
-func addItemsPage(name string)  { itemsPage.build(name) }
-func addItemsPage2(name string) { items2Page.build(name) }
+func UpdateItemsList()                               { itemsPage.run() }
+func UpdateItemsList2()                              { items2Page.run() }
+func addItemsPage(name string, onSave func([]Item))  { itemsPage.build(name, onSave) }
+func addItemsPage2(name string, onSave func([]Item)) { items2Page.build(name, onSave) }
+func addItemsPage3(name string, onSave func([]Item)) { items3Page.build(name, onSave) }
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
 
@@ -129,7 +133,6 @@ func (p *itemPage) addRow(label string) {
 	p.list.AddItem(label, "", 0, func() { App.app.SetFocus(p.form) })
 }
 
-// must be called from the UI goroutine
 func (p *itemPage) run() {
 	for {
 		received := <-p.Chan
@@ -153,9 +156,7 @@ func (p *itemPage) run() {
 				p.add()
 			}
 			p.list.SetCurrentItem(0)
-			for index := range p.items {
-				p.draw(index)
-			}
+			p.draw(0)
 		})
 	}
 }
@@ -209,6 +210,14 @@ func (p *itemPage) clear() {
 	}
 }
 
+func (p *itemPage) save() {
+	snapshot := make([]Item, len(p.items))
+	for index, item := range p.items {
+		copy(snapshot[index], item)
+	}
+	p.onSave(snapshot)
+}
+
 // returns the changed-callback for field f
 func (p *itemPage) edited(f int) func(string) {
 	return func(text string) {
@@ -227,10 +236,11 @@ func (p *itemPage) edited(f int) func(string) {
 	}
 }
 
-func (p *itemPage) build(pageName string) {
+func (p *itemPage) build(pageName string, onSave func([]Item)) {
 	p.list = tview.NewList()
 	p.form = tview.NewForm()
 	p.status = tview.NewTextView()
+	p.onSave = onSave
 
 	p.list.SetBackgroundColor(colCardBg)
 	p.form.SetBackgroundColor(colCardBg)
@@ -250,9 +260,9 @@ func (p *itemPage) build(pageName string) {
 	for f, s := range p.specs {
 		p.form.AddInputField(s.Label, "", 20, s.Accept, p.edited(f))
 	}
-	p.form.AddButton("Save", nil). // TODO: needs an output channel
-					AddButton("Clear", p.clear).
-					AddButton("Add Item", p.add)
+	p.form.AddButton("Save", p.save). // TODO: needs an output channel
+						AddButton("Clear", p.clear).
+						AddButton("Add Item", p.add)
 	p.form.SetButtonsAlign(tview.AlignCenter)
 
 	p.form.SetLabelColor(colCyan).
@@ -299,6 +309,7 @@ func (p *itemPage) build(pageName string) {
 		AddItem(nil, 0, 1, false)
 	layout.SetBackgroundColor(colBg)
 	App.pages.AddPage(pageName, layout, true, false)
+	go p.run()
 }
 
 // TODO: the following comments are from a failed attemp to rewrite the widget in a more
