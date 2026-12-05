@@ -14,7 +14,7 @@ the app will also be getting new updates to its UI alongside new features and pe
 ## Debugging
 ```shell
 # Start the debugger
-$ dlv debug --headless --api-version=2 --listen=127.0.0.1:43000 .
+$ dlv debug --headless --api-version=2 --listen=127.0.0.1:43000 .\cmd\merka
 
 # Connect to it from another terminal
 $ dlv connect 127.0.0.1:43000

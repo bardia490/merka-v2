@@ -27,7 +27,8 @@ type promptPage struct {
 // Package-level instances for different prompt pages
 var workPromptPage = &promptPage{Chan: make(chan []string)}
 var categoryPromptPage = &promptPage{Chan: make(chan []string)}
-var workPromptPage2 = &promptPage{Chan: make(chan []string)}
+var addWorkPromptPage = &promptPage{Chan: make(chan []string)}
+var addTimePromptPage = &promptPage{Chan: make(chan []string)}
 
 // updates what the user sees on the suggestions (right) pane
 func (p *promptPage) updateSuggestions(currentText string) {
@@ -254,15 +255,14 @@ func addWorkPrompt(pageName string, onAccept func(string)) {
 	workPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
 }
 
-func addWorkPrompt2(pageName string, onAccept func(string)) {
-	workPromptPage2.build(pageName, "Work", onAccept, currentStringValidator)
+func addAddWorkPrompt(pageName string, onAccept func(string)) {
+	addWorkPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
+}
+
+func addTimePrompt(pageName string, onAccept func(string)) {
+	addWorkPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
 }
 
 func addCategoryPrompt(pageName string, onAccept func(string)) {
 	categoryPromptPage.build(pageName, "Category", onAccept, currentStringValidator)
-}
-
-// Legacy compatibility wrapper (if needed)
-func addPromptingPage(pageName string, onAccept func(string)) {
-	addWorkPrompt(pageName, onAccept)
 }

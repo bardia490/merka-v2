@@ -77,7 +77,7 @@ func addStartingPage(page_name string) {
 				ItemsChan3 <- []Item{}
 				App.pages.SwitchToPage("Items3")
 			case "AddWork":
-				workPromptPage2.Chan <- []string{}
+				addWorkPromptPage.Chan <- []string{}
 				App.pages.SwitchToPage("AddWork")
 				//App.pages.SwitchToPage("TODO")
 			case "Exit":

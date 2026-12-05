@@ -96,21 +96,24 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 
 // the two pages
 var (
-	itemsPage      = newItemPage(nameField, countField, priceField)
-	items2Page     = newItemPage(nameField, priceField)
-	items3Page     = newItemPage(nameField, countField)
-	getMonjogsPage = newItemPage(nameField, countField)
+	itemsPage        = newItemPage(nameField, countField, priceField)
+	items2Page       = newItemPage(nameField, priceField)
+	items3Page       = newItemPage(nameField, countField)
+	getMonjogsPage   = newItemPage(nameField, countField)
+	getMaterialsPage = newItemPage(nameField, countField)
 
-	ItemsChan      = itemsPage.Chan
-	ItemsChan2     = items2Page.Chan
-	ItemsChan3     = items3Page.Chan
-	GetMonjogsChan = getMonjogsPage.Chan
+	ItemsChan        = itemsPage.Chan
+	ItemsChan2       = items2Page.Chan
+	ItemsChan3       = items3Page.Chan
+	GetMonjogsChan   = getMonjogsPage.Chan
+	GetMaterialsChan = getMaterialsPage.Chan
 )
 
-func addItemsPage(name string, onSave func([]Item))      { itemsPage.build(name, onSave) }
-func addItemsPage2(name string, onSave func([]Item))     { items2Page.build(name, onSave) }
-func addItemsPage3(name string, onSave func([]Item))     { items3Page.build(name, onSave) }
-func addGetMonjogsPage(name string, onSave func([]Item)) { getMonjogsPage.build(name, onSave) }
+func addItemsPage(name string, onSave func([]Item))        { itemsPage.build(name, onSave) }
+func addItemsPage2(name string, onSave func([]Item))       { items2Page.build(name, onSave) }
+func addItemsPage3(name string, onSave func([]Item))       { items3Page.build(name, onSave) }
+func addGetMonjogsPage(name string, onSave func([]Item))   { getMonjogsPage.build(name, onSave) }
+func addGetMaterialsPage(name string, onSave func([]Item)) { getMaterialsPage.build(name, onSave) }
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
 
@@ -211,11 +214,22 @@ func (p *itemPage) clear() {
 	}
 }
 
+// only items without errors will be saved
 func (p *itemPage) save() {
-	snapshot := make([]Item, len(p.items))
-	for index, item := range p.items {
-		snapshot[index] = make(Item, len(item))
-		copy(snapshot[index], item)
+	snapshot := make([]Item, 0, len(p.items))
+	for _, item := range p.items {
+		correct := true
+		for idx, it := range item {
+			if err := p.specs[idx].Validate(it); err != nil {
+				correct = false
+				break
+			}
+		}
+		if correct {
+			//snapshot[index] = make(Item, len(item))
+			//copy(snapshot[index], item)
+			snapshot = append(snapshot, item)
+		}
 	}
 	p.onSave(snapshot)
 }
