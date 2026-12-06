@@ -17,8 +17,6 @@ var Valid string = "✓ Valid"
 // accept any argument
 var defaultStringValidator validateStringInput = func(in string) (correct bool, msg string) {
 	return true, Valid
-
-	//return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", trimmed)
 }
 
 // this function overwrites the currentStringValidator so the user can define their own validators
@@ -28,8 +26,8 @@ func SetValidateStringInput(f validateStringInput) {
 }
 
 // this function overwrites the currentStringValidator to the default validator
-func ResetValidateStringInput(f validateStringInput) {
-	currentStringValidator = f
+func ResetValidateStringInput() {
+	currentStringValidator = defaultStringValidator
 }
 
 func ValidateFloat(in string) (correct bool, msg string) {
@@ -41,10 +39,22 @@ func ValidateFloat(in string) (correct bool, msg string) {
 	return true, "✓ Valid Number"
 }
 
-// TODO: add documentation
-func ValidateBasedOnOptions(options []string) {
+// sets the currentStringValidator to a function that returns true if the
+// value being validated is in the [options] slice and returns false otherwise
+func SetValidateBasedOnOptions(options []string) {
 	currentStringValidator = func(in string) (correct bool, msg string) {
 		if slices.Contains(options, in) {
+			return true, "✓ Valid"
+		}
+		return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", in)
+	}
+}
+
+// sets the currentStringValidator to a function that returns true if the
+// value being validated is NOT in the [options] slice and returns false otherwise
+func SetValidateBasedOnNotInOptions(options []string) {
+	currentStringValidator = func(in string) (correct bool, msg string) {
+		if !slices.Contains(options, in) {
 			return true, "✓ Valid"
 		}
 		return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", in)

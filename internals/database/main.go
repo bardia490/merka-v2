@@ -27,7 +27,7 @@ func init() {
 	App.pages = tview.NewPages()
 	// TODO: rename the following names
 	addStartingPage("Start")
-	addWorkPrompt("Select", func(string) {
+	addSelectWorkPrompt("Select", func(string) {
 		App.pages.SwitchToPage("TODO")
 	})
 	addTablePage("Table")
@@ -37,6 +37,9 @@ func init() {
 		App.pages.SwitchToPage("TODO")
 	})
 	addItemsPage2("Items2", func([]Item) {
+		App.pages.SwitchToPage("TODO")
+	})
+	addItemsPage3("Items3", func([]Item) {
 		App.pages.SwitchToPage("TODO")
 	})
 	addMultiplierPage("WorksToTable", func() {
@@ -51,6 +54,10 @@ func init() {
 		OperationErrorChan <- nil
 		App.pages.SwitchToPage("OperationStatus")
 	})
+	addAddWorkPrompt("AddWork", func(answer string) {
+		GetMonjogsChan <- []Item{}
+		App.pages.SwitchToPage("getMonjogs")
+	})
 	addGetMonjogsPage("getMonjogs", func(items []Item) {
 		// items returned here have the form []{name, count}
 		work_name := App.Results.ValString
@@ -59,13 +66,10 @@ func init() {
 			Monjogs:   make(map[string]float64, len(items)),
 			Materials: make(map[string]float64),
 		}
-		//monjogs := make(map[string]float64, len(items))
 		for _, item := range items {
 			val, _ := strconv.ParseFloat(item[1], 64)
-			//monjogs[item[0]] = val
 			db.Works[work_name].Monjogs[item[0]] = val
 		}
-		//db.Works[work_name].Monjogs = monjogs
 		GetMaterialsChan <- []Item{}
 		App.pages.SwitchToPage("getMaterials")
 	})
@@ -77,13 +81,6 @@ func init() {
 			db.Works[work_name].Materials[item[0]] = val
 		}
 		App.pages.SwitchToPage("Start")
-	})
-	addItemsPage3("Items3", func([]Item) {
-		App.pages.SwitchToPage("TODO")
-	})
-	addAddWorkPrompt("AddWork", func(answer string) {
-		GetMonjogsChan <- []Item{}
-		App.pages.SwitchToPage("getMonjogs")
 	})
 }
 

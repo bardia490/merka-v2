@@ -62,11 +62,9 @@ func addStartingPage(page_name string) {
 					worknames[i] = workname
 					i += 1
 				}
-				//workPromptPage.Chan <- worknames
 				workPromptPage.Chan <- worknames
-				ValidateBasedOnOptions(worknames)
+				SetValidateBasedOnOptions(worknames)
 				App.pages.SwitchToPage("Select")
-				// TODO: reset the validator
 			case "Items":
 				ItemsChan <- []Item{{"49304", "12", "1243"}, {"bardia"}}
 				App.pages.SwitchToPage("Items")
@@ -77,9 +75,18 @@ func addStartingPage(page_name string) {
 				ItemsChan3 <- []Item{}
 				App.pages.SwitchToPage("Items3")
 			case "AddWork":
-				addWorkPromptPage.Chan <- []string{}
+				// TODO: clean the following expressions
+				// i wrote this things as a means of proving
+				// my point but it really needs to be cleaned up
+				worknames := make([]string, len(db.Works))
+				i := 0
+				for workname := range db.Works {
+					worknames[i] = workname
+					i += 1
+				}
+				addWorkPromptPage.Chan <- worknames
+				SetValidateBasedOnNotInOptions(worknames)
 				App.pages.SwitchToPage("AddWork")
-				//App.pages.SwitchToPage("TODO")
 			case "Exit":
 				App.app.Stop() // TODO: add a clean up function for saving and stuff if needed
 			default:

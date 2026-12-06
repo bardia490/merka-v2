@@ -67,9 +67,8 @@ func (p *promptPage) run() {
 }
 
 // build creates the UI for the prompting page
-func (p *promptPage) build(pageName string, label string, onAccept func(string), validator func(string) (bool, string)) {
+func (p *promptPage) build(pageName string, label string, onAccept func(string)) {
 	p.onAccept = onAccept
-	p.validator = validator
 
 	// Feedback / Status Label
 	p.statusView = tview.NewTextView().
@@ -175,7 +174,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 			return
 		}
 
-		isValid, msg := p.validator(text)
+		isValid, msg := currentStringValidator(text)
 		if isValid {
 			p.card.SetBorderColor(colSuccess)
 			p.statusView.SetText(fmt.Sprintf("[%s]%s[-]", colSuccess.TrueColor().String(), msg))
@@ -190,7 +189,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 		switch key {
 		case tcell.KeyEnter:
 			text := p.input.GetText()
-			isValid, msg := p.validator(text)
+			isValid, msg := currentStringValidator(text)
 
 			if !isValid {
 				p.card.SetBorderColor(colError)
@@ -251,18 +250,43 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 }
 
 // Convenience functions for creating specific prompt pages
-func addWorkPrompt(pageName string, onAccept func(string)) {
-	workPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
+// NOTE: before calling this function the user must use either of the
+// Validate* functions in validators.go or define and set their own validator
+// BEFORE using this function since these function will accept and verify input based
+// on that and if the validator is not set any input is accepted
+// In order to define your'e own validator read the [validateStringInput] type signature
+// from validators.go
+func addSelectWorkPrompt(pageName string, onAccept func(string)) {
+	workPromptPage.build(pageName, "Work", onAccept)
 }
 
+// NOTE: before calling this function the user must use either of the
+// Validate* functions in validators.go or define and set their own validator
+// BEFORE using this function since these function will accept and verify input based
+// on that and if the validator is not set any input is accepted
+// In order to define your'e own validator read the [validateStringInput] type signature
+// from validators.go
 func addAddWorkPrompt(pageName string, onAccept func(string)) {
-	addWorkPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
+	addWorkPromptPage.build(pageName, "Work", onAccept)
 }
 
+// NOTE: before calling this function the user must use either of the
+// Validate* functions in validators.go or define and set their own validator
+// BEFORE using this function since these function will accept and verify input based
+// on that and if the validator is not set any input is accepted
+// In order to define your'e own validator read the [validateStringInput] type signature
+// from validators.go
 func addTimePrompt(pageName string, onAccept func(string)) {
-	addWorkPromptPage.build(pageName, "Work", onAccept, currentStringValidator)
+	addWorkPromptPage.build(pageName, "Time", onAccept)
 }
 
+// NOTE: before calling this function the user must use either of the
+// Validate* functions in validators.go or define and set their own validator
+// BEFORE using this function since these function will accept and verify input based
+// on that and if the validator is not set any input is accepted
+// In order to define your'e own validator read the [validateStringInput] type signature
+// from validators.go
+// NOTE: when the page exits (when the user enters a correct input and presses ENTER)
 func addCategoryPrompt(pageName string, onAccept func(string)) {
-	categoryPromptPage.build(pageName, "Category", onAccept, currentStringValidator)
+	categoryPromptPage.build(pageName, "Category", onAccept)
 }
