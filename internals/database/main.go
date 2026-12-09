@@ -42,20 +42,22 @@ func init() {
 	addItemsPage3("Items3", func([]Item) {
 		App.pages.SwitchToPage("TODO")
 	})
-	addMultiplierPage("WorksToTable", func() {
+	addMultiplierPage("WorksToTable", func(answer float64) {
 		// set up the table and draw it
-		PrintWorkTable(App.Results.ValFloat) // TODO: this name will change in the future
+		fillWorkTable(answer)
 		App.pages.SwitchToPage("Table")
 	})
-	addMultiplierPage("WorksToFile", func() {
+	addMultiplierPage("WorksToFile", func(answer float64) {
 		// set up the table and draw it
-		WriteWorksToFile(App.Results.ValFloat)
+		WriteWorksToFile(answer)
 		OperationNameChan <- "Writing work prices to file"
 		OperationErrorChan <- nil
 		App.pages.SwitchToPage("OperationStatus")
 	})
 	addAddWorkPrompt("AddWork", func(answer string) {
 		GetMonjogsChan <- []Item{}
+		App.Results.ValString = answer
+		App.Results.IsValueSet = true
 		App.pages.SwitchToPage("getMonjogs")
 	})
 	addGetMonjogsPage("getMonjogs", func(items []Item) {
@@ -80,6 +82,16 @@ func init() {
 			val, _ := strconv.ParseFloat(item[1], 64)
 			db.Works[work_name].Materials[item[0]] = val
 		}
+		addTimePromptPage.Chan <- []string{}
+		SetValidationBasedOnUserFunc(ValidateTime, "time format is not correct")
+		App.pages.SwitchToPage("GetTimeForWork")
+	})
+	addTimePrompt("GetTimeForWork", func(in string) {
+		work_name := App.Results.ValString
+		minutes, _ := ExtractTime(in)
+		work := db.Works[work_name]
+		work.Time = minutes
+		db.Works[work_name] = work
 		App.pages.SwitchToPage("Start")
 	})
 }
@@ -296,7 +308,7 @@ func getDefaultPrice() float64 {
 }
 
 func SaveDataBaseToFile() error {
-	path := "configs/works.json"
+	path := "configs/temp_works.json"
 	file, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
@@ -558,8 +570,7 @@ func WriteWorksToFile(multiplier float64) {
 	tw.Flush()
 }
 
-// TODO: this name should change since it only collects the data but doesn't print anything
-func PrintWorkTable(multiplier float64) {
+func fillWorkTable(multiplier float64) {
 	if len(db.Works) == 0 {
 		// TOOD: change this to a modal
 		fmt.Println("there was no data here!")

@@ -29,6 +29,7 @@ var workPromptPage = &promptPage{Chan: make(chan []string)}
 var categoryPromptPage = &promptPage{Chan: make(chan []string)}
 var addWorkPromptPage = &promptPage{Chan: make(chan []string)}
 var addTimePromptPage = &promptPage{Chan: make(chan []string)}
+var addTimePromptPageTest = &promptPage{Chan: make(chan []string)}
 
 // updates what the user sees on the suggestions (right) pane
 func (p *promptPage) updateSuggestions(currentText string) {
@@ -197,9 +198,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 				return
 			}
 
-			App.Results.IsValueSet = true
-			App.Results.ValString = strings.TrimSpace(text)
-			p.onAccept(App.Results.ValString)
+			p.onAccept(text)
 		}
 	})
 
@@ -277,7 +276,11 @@ func addAddWorkPrompt(pageName string, onAccept func(string)) {
 // In order to define your'e own validator read the [validateStringInput] type signature
 // from validators.go
 func addTimePrompt(pageName string, onAccept func(string)) {
-	addWorkPromptPage.build(pageName, "Time", onAccept)
+	addTimePromptPage.build(pageName, "Time", onAccept)
+}
+
+func addTimePromptTest(pageName string, onAccept func(string)) {
+	addTimePromptPageTest.build(pageName, "Time", onAccept)
 }
 
 // NOTE: before calling this function the user must use either of the

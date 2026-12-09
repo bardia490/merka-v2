@@ -22,7 +22,7 @@ var activeMultiplierPrompt *tview.Flex
 // global variable. this argument is usefull for chaining operations if needed.
 // Example use cases: printing the work table after getting the multiplier value
 // or writing the work prices to file after geting the multiplier value.
-func addMultiplierPage(pageName string, next_action func()) {
+func addMultiplierPage(pageName string, next_action func(float64)) {
 	// Text description
 	infoView := tview.NewTextView().
 		SetDynamicColors(true).
@@ -80,11 +80,9 @@ func addMultiplierPage(pageName string, next_action func()) {
 			mult = 1.0
 		}
 
-		App.Results.IsValueSet = true
-		App.Results.ValFloat = mult
 		inputField.SetText("")
 		if next_action != nil {
-			next_action()
+			next_action(mult)
 		}
 	}
 
