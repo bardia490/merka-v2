@@ -88,6 +88,7 @@ type itemPage struct {
 	inputs     []*tview.InputField
 	populating bool // while true, input callbacks are ignored
 	onSave     func([]Item)
+	fillPrices func(Item) string
 }
 
 func newItemPage(specs ...fieldSpec) *itemPage {
@@ -96,15 +97,19 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 
 // the two pages
 var (
-	getMonjogsPage   = newItemPage(nameField, countField)
+	getMonjogsPage   = newItemPage(nameField, countField, priceField)
 	getMaterialsPage = newItemPage(nameField, countField)
 
 	GetMonjogsChan   = getMonjogsPage.Chan
 	GetMaterialsChan = getMaterialsPage.Chan
 )
 
-func addGetMonjogsPage(name string, onSave func([]Item))   { getMonjogsPage.build(name, onSave) }
-func addGetMaterialsPage(name string, onSave func([]Item)) { getMaterialsPage.build(name, onSave) }
+func addGetMonjogsPage(name string, onSave func([]Item)) {
+	getMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() })
+}
+func addGetMaterialsPage(name string, onSave func([]Item)) {
+	getMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() })
+}
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
 
@@ -225,6 +230,18 @@ func (p *itemPage) save() {
 	p.onSave(snapshot)
 }
 
+func (p *itemPage) fill() {
+	if p.populating {
+		return
+	}
+	for _, item := range p.items {
+		result := p.fillPrices(item)
+		if result != "" {
+			p.inputs[2].SetText(result)
+		}
+	}
+}
+
 // returns the changed-callback for field f
 func (p *itemPage) edited(f int) func(string) {
 	return func(text string) {
@@ -243,11 +260,13 @@ func (p *itemPage) edited(f int) func(string) {
 	}
 }
 
-func (p *itemPage) build(pageName string, onSave func([]Item)) {
+// TODO: add a build settings especially for the price input field
+func (p *itemPage) build(pageName string, onSave func([]Item), fillingPrices func(Item) string) {
 	p.list = tview.NewList()
 	p.form = tview.NewForm()
 	p.status = tview.NewTextView()
 	p.onSave = onSave
+	p.fillPrices = fillingPrices
 
 	p.list.SetBackgroundColor(colCardBg)
 	p.form.SetBackgroundColor(colCardBg)
@@ -265,11 +284,13 @@ func (p *itemPage) build(pageName string, onSave func([]Item)) {
 
 	// form fields come straight from the specs
 	for f, s := range p.specs {
-		p.form.AddInputField(s.Label, "", 20, s.Accept, p.edited(f))
+		p.form.AddInputField(s.Label, "", 40, s.Accept, p.edited(f))
 	}
-	p.form.AddButton("Save", p.save). // TODO: needs an output channel
-						AddButton("Clear", p.clear).
-						AddButton("Add Item", p.add)
+	p.form.AddButton("Save", p.save).
+		AddButton("Clear", p.clear).
+		AddButton("Add Item", p.add).
+		AddButton("Fill Prices", p.fill)
+
 	p.form.SetButtonsAlign(tview.AlignCenter)
 
 	p.form.SetLabelColor(colCyan).
@@ -309,7 +330,7 @@ func (p *itemPage) build(pageName string, onSave func([]Item)) {
 		AddItem(tview.NewFlex().SetDirection(tview.FlexColumn).
 			AddItem(nil, 0, 1, false).
 			AddItem(p.list, boxW+5, 0, true).
-			AddItem(p.form, 2*boxW+2, 0, true).
+			AddItem(p.form, 2*boxW+20, 0, true).
 			AddItem(p.status, boxW+15, 0, true).
 			AddItem(nil, 0, 1, false),
 			boxH, 1, true).
