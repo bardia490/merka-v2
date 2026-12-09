@@ -34,9 +34,6 @@ func addStartingPage(page_name string) {
 		{ID: "DisplayWorkPrices", Label: "Calculate Work Prices"},
 		{ID: "WriteWorksToFile", Label: "Write Work Prices to File"},
 		{ID: "Select", Label: "Select Work Name"},
-		{ID: "Items", Label: "Add Items"},
-		{ID: "Items2", Label: "Add Items2"},
-		{ID: "Items3", Label: "Add Items3"},
 		{ID: "AddWork", Label: "Add Work"},
 		{ID: "C", Label: "Settings & Config"},
 		{ID: "Exit", Label: "Exit the App"},
@@ -65,15 +62,6 @@ func addStartingPage(page_name string) {
 				workPromptPage.Chan <- worknames
 				SetValidateBasedOnOptions(worknames)
 				App.pages.SwitchToPage("Select")
-			case "Items":
-				ItemsChan <- []Item{{"49304", "12", "1243"}, {"bardia"}}
-				App.pages.SwitchToPage("Items")
-			case "Items2":
-				ItemsChan2 <- []Item{{"DSJKLD", "ewfwsc"}}
-				App.pages.SwitchToPage("Items2")
-			case "Items3":
-				ItemsChan3 <- []Item{}
-				App.pages.SwitchToPage("Items3")
 			case "AddWork":
 				// TODO: clean the following expressions
 				// i wrote this things as a means of proving

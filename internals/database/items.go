@@ -96,22 +96,13 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 
 // the two pages
 var (
-	itemsPage        = newItemPage(nameField, countField, priceField)
-	items2Page       = newItemPage(nameField, priceField)
-	items3Page       = newItemPage(nameField, countField)
 	getMonjogsPage   = newItemPage(nameField, countField)
 	getMaterialsPage = newItemPage(nameField, countField)
 
-	ItemsChan        = itemsPage.Chan
-	ItemsChan2       = items2Page.Chan
-	ItemsChan3       = items3Page.Chan
 	GetMonjogsChan   = getMonjogsPage.Chan
 	GetMaterialsChan = getMaterialsPage.Chan
 )
 
-func addItemsPage(name string, onSave func([]Item))        { itemsPage.build(name, onSave) }
-func addItemsPage2(name string, onSave func([]Item))       { items2Page.build(name, onSave) }
-func addItemsPage3(name string, onSave func([]Item))       { items3Page.build(name, onSave) }
 func addGetMonjogsPage(name string, onSave func([]Item))   { getMonjogsPage.build(name, onSave) }
 func addGetMaterialsPage(name string, onSave func([]Item)) { getMaterialsPage.build(name, onSave) }
 

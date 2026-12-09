@@ -33,15 +33,6 @@ func init() {
 	addTablePage("Table")
 	addTodoPage("TODO")
 	addOperationStatusPage("OperationStatus")
-	addItemsPage("Items", func([]Item) {
-		App.pages.SwitchToPage("TODO")
-	})
-	addItemsPage2("Items2", func([]Item) {
-		App.pages.SwitchToPage("TODO")
-	})
-	addItemsPage3("Items3", func([]Item) {
-		App.pages.SwitchToPage("TODO")
-	})
 	addMultiplierPage("WorksToTable", func(answer float64) {
 		// set up the table and draw it
 		fillWorkTable(answer)
