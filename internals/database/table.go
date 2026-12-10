@@ -51,6 +51,8 @@ func addTablePage(page_name string) {
 		).
 		AddItem(nil, 0, 1, false)
 	App.pages.AddPage(page_name, layout, true, false)
+
+	go UpdateTableContents()
 }
 
 // this function is used to update the rows of the work table of necessary

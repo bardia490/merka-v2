@@ -91,4 +91,6 @@ func addOperationStatusPage(pageName string) {
 
 	// Register page
 	App.pages.AddPage(pageName, layout, true, false)
+
+	go UpdateStatusMessage()
 }
