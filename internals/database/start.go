@@ -35,6 +35,7 @@ func addStartingPage(page_name string) {
 		{ID: "WriteWorksToFile", Label: "Write Work Prices to File"},
 		{ID: "Select", Label: "Select Work Name"},
 		{ID: "AddWork", Label: "Add Work"},
+		{ID: "editor", Label: "Editors Page"},
 		{ID: "C", Label: "Settings & Config"},
 		{ID: "Exit", Label: "Exit the App"},
 	}
@@ -78,7 +79,7 @@ func addStartingPage(page_name string) {
 			case "Exit":
 				App.app.Stop() // TODO: add a clean up function for saving and stuff if needed
 			default:
-				App.pages.SwitchToPage("TODO")
+				App.pages.SwitchToPage(targetID)
 			}
 		})
 	}

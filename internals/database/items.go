@@ -6,7 +6,6 @@ package database
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -41,25 +40,6 @@ func ParseCount(s string) (int, error) {
 		return 0, ErrCountValue
 	}
 	return n, nil
-}
-
-func ParsePrice(s string) (Price, error) {
-	var p Price
-	if s == "" {
-		return p, ErrPriceEmpty
-	}
-	if v, err := strconv.ParseFloat(s, 64); err == nil {
-		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
-			return p, ErrPriceValue
-		}
-		p.Kind, p.Value = PriceValue, v
-		return p, nil
-	}
-	if _, ok := db.PriceTags[s]; !ok {
-		return p, ErrPriceValue
-	}
-	p.Kind, p.Tag = PriceTag, s
-	return p, nil
 }
 
 type fieldSpec struct {
@@ -102,11 +82,19 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 
 // the two pages
 var (
-	getMonjogsPage   = newItemPage(nameField, countField, priceField)
-	getMaterialsPage = newItemPage(nameField, countField, priceField)
+	getMonjogsPage         = newItemPage(nameField, countField, priceField)
+	getMaterialsPage       = newItemPage(nameField, countField, priceField)
+	setMonjogsPage         = newItemPage(nameField, priceField)
+	setMaterialsPage       = newItemPage(nameField, priceField)
+	setAdditionalCostsPage = newItemPage(nameField, priceField)
+	setPriceTagsPage       = newItemPage(nameField, priceField)
 
-	GetMonjogsChan   = getMonjogsPage.Chan
-	GetMaterialsChan = getMaterialsPage.Chan
+	GetMonjogsChan         = getMonjogsPage.Chan
+	GetMaterialsChan       = getMaterialsPage.Chan
+	SetMonjogsChan         = setMonjogsPage.Chan
+	SetMaterialsChan       = setMaterialsPage.Chan
+	SetAdditionalCostsChan = setAdditionalCostsPage.Chan
+	SetPriceTagsChan       = setPriceTagsPage.Chan
 )
 
 func addGetMonjogsPage(name string, onSave func([]Item)) {
@@ -122,6 +110,37 @@ func addGetMaterialsPage(name string, onSave func([]Item)) {
 		itemNames:       "Materials",
 	}
 	getMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() }, settings)
+}
+
+func addSetMonjogsPage(name string, onSave func([]Item)) {
+	settings := itemsSettings{
+		itemInformation: "Monjog Information",
+		itemNames:       "Monjogs",
+	}
+	setMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() }, settings)
+}
+func addSetMaterialsPage(name string, onSave func([]Item)) {
+	settings := itemsSettings{
+		itemInformation: "Material Information",
+		itemNames:       "Materials",
+	}
+	setMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() }, settings)
+}
+
+func addSetAdditionalCostsPage(name string, onSave func([]Item)) {
+	settings := itemsSettings{
+		itemInformation: "Information",
+		itemNames:       "Additional Costs",
+	}
+	setAdditionalCostsPage.build(name, onSave, func(it Item) string { return "" }, settings)
+}
+
+func addSetPriceTagsPage(name string, onSave func([]Item)) {
+	settings := itemsSettings{
+		itemInformation: "Price Tag Information",
+		itemNames:       "Price Tags",
+	}
+	setPriceTagsPage.build(name, onSave, func(it Item) string { return "" }, settings)
 }
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }

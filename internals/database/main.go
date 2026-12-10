@@ -52,7 +52,7 @@ func init() {
 		App.pages.SwitchToPage("getMonjogs")
 	})
 	addGetMonjogsPage("getMonjogs", func(items []Item) {
-		// items returned here have the form []{name, count}
+		// items returned here have the form []{name, count, price}
 		work_name := App.Results.ValString
 		// add the work to the database
 		db.Works[work_name] = Work{
@@ -61,17 +61,21 @@ func init() {
 		}
 		for _, item := range items {
 			val, _ := strconv.ParseFloat(item[1], 64)
+			price, _ := ParsePrice(item[2])
 			db.Works[work_name].Monjogs[item[0]] = val
+			db.Codes[item[0]] = price
 		}
 		GetMaterialsChan <- []Item{}
 		App.pages.SwitchToPage("getMaterials")
 	})
 	addGetMaterialsPage("getMaterials", func(items []Item) {
-		// items returned here have the form []{name, count}
+		// items returned here have the form []{name, count, price}
 		work_name := App.Results.ValString
 		for _, item := range items {
 			val, _ := strconv.ParseFloat(item[1], 64)
+			price, _ := ParsePrice(item[2])
 			db.Works[work_name].Materials[item[0]] = val
+			db.OtherMaterials[item[0]] = price
 		}
 		addTimePromptPage.Chan <- []string{}
 		SetValidationBasedOnUserFunc(ValidateTime, "time format is not correct")
@@ -85,6 +89,45 @@ func init() {
 		db.Works[work_name] = work
 		App.pages.SwitchToPage("Start")
 	})
+	addSetMonjogsPage("setMonjogs", func(items []Item) {
+		// items returned here have the form []{name, price}
+		for _, item := range items {
+			price, _ := ParsePrice(item[1]) // they have already been verified
+			db.Codes[item[0]] = price
+		}
+		App.pages.SwitchToPage("editor")
+	})
+	addSetMaterialsPage("setMaterials", func(items []Item) {
+		// items returned here have the form []{name, price}
+		for _, item := range items {
+			price, err := ParsePrice(item[1])
+			if err == nil {
+				db.OtherMaterials[item[0]] = price
+			}
+		}
+		App.pages.SwitchToPage("editor")
+	})
+	addSetAdditionalCostsPage("setAdditionalCosts", func(items []Item) {
+		// items returned here have the form []{name, price}
+		for _, item := range items {
+			price, err := ParsePrice(item[1])
+			if err == nil {
+				db.AdditionalCosts[item[0]] = price
+			}
+		}
+		App.pages.SwitchToPage("editor")
+	})
+	addSetPriceTagsPage("setPriceTags", func(items []Item) {
+		// items returned here have the form []{name, float64}
+		for _, item := range items {
+			price, err := strconv.ParseFloat(item[1], 64)
+			if err == nil {
+				db.PriceTags[item[0]] = price
+			}
+		}
+		App.pages.SwitchToPage("editor")
+	})
+	addEditorsPage("editor")
 }
 
 // this function is for debugging purposes
