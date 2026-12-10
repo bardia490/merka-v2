@@ -22,14 +22,19 @@ type promptPage struct {
 	card            *tview.Flex
 	validator       func(string) (bool, string)
 	onAccept        func(string)
+	settings        promptSettings
+}
+
+type promptSettings struct {
+	statusViewLabel      string // label for updating the validation
+	showSuggestionsPane  bool   // wether to show suggestions or not
+	suggestionsPaneLabel string // label for the autocomplete suggestions
 }
 
 // Package-level instances for different prompt pages
 var workPromptPage = &promptPage{Chan: make(chan []string)}
-var categoryPromptPage = &promptPage{Chan: make(chan []string)}
 var addWorkPromptPage = &promptPage{Chan: make(chan []string)}
 var addTimePromptPage = &promptPage{Chan: make(chan []string)}
-var addTimePromptPageTest = &promptPage{Chan: make(chan []string)}
 
 // updates what the user sees on the suggestions (right) pane
 func (p *promptPage) updateSuggestions(currentText string) {
@@ -61,29 +66,32 @@ func (p *promptPage) run() {
 		App.app.QueueUpdateDraw(func() {
 			// in the beginning the input field is empty
 			// so we don't suggest anything
-			p.updateSuggestions("")
+			if p.settings.showSuggestionsPane {
+				p.updateSuggestions("")
+			}
 			p.input.SetText("")
 		})
 	}
 }
 
 // build creates the UI for the prompting page
-func (p *promptPage) build(pageName string, label string, onAccept func(string)) {
+func (p *promptPage) build(pageName string, label string, onAccept func(string), settings promptSettings) {
 	p.onAccept = onAccept
+	p.settings = settings
 
 	// Feedback / Status Label
 	p.statusView = tview.NewTextView().
 		SetDynamicColors(true).
 		SetTextAlign(tview.AlignCenter)
 	p.statusView.SetBackgroundColor(colCardBg)
-	p.statusView.SetText("[#6c7086]Type to search. Must match a valid input.[-]")
+	p.statusView.SetText("[#6c7086]" + settings.statusViewLabel + ".[-]")
 
 	// Input Field
 	p.input = tview.NewInputField().
 		SetLabel("  " + label + ": ").
 		SetFieldWidth(28).
 		SetPlaceholder("").
-		SetPlaceholderTextColor(tcell.Color121) //colSubtext
+		SetPlaceholderTextColor(colSubtext) //tcell.Color121
 
 	// Styling the input field
 	p.input.SetLabelColor(colCyan)
@@ -96,50 +104,54 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 
 	p.input.SetAutocompleteStyles(colCardBg, mainStyle, selectedStyle)
 
-	p.suggestionsPane = tview.NewList().
-		ShowSecondaryText(false).
-		SetSelectedTextColor(colAccent).
-		SetSelectedBackgroundColor(tcell.NewHexColor(0x313244)).
-		SetMainTextColor(colText)
+	p.suggestionsPane = nil
+	if p.settings.showSuggestionsPane {
+		p.suggestionsPane = tview.NewList().
+			ShowSecondaryText(false).
+			SetSelectedTextColor(colAccent).
+			SetSelectedBackgroundColor(tcell.NewHexColor(0x313244)).
+			SetMainTextColor(colText)
 
-	p.suggestionsPane.SetBorder(true).
-		SetTitle(" Available suggestions (Click / Enter to choose) ").
-		SetTitleAlign(tview.AlignCenter).
-		SetTitleColor(colAccent).
-		SetBorderColor(colAccent).
-		SetBackgroundColor(colCardBg)
-
-	p.suggestionsPane.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
-		switch action {
-		case tview.MouseScrollUp:
-			cur := p.suggestionsPane.GetCurrentItem()
-			if cur > 0 {
-				p.suggestionsPane.SetCurrentItem(cur - 1)
+		p.suggestionsPane.SetBorder(true).
+			SetTitle(p.settings.suggestionsPaneLabel).
+			SetTitleAlign(tview.AlignCenter).
+			SetTitleColor(colAccent).
+			SetBorderColor(colAccent).
+			SetBackgroundColor(colCardBg)
+		p.suggestionsPane.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
+			switch action {
+			case tview.MouseScrollUp:
+				cur := p.suggestionsPane.GetCurrentItem()
+				if cur > 0 {
+					p.suggestionsPane.SetCurrentItem(cur - 1)
+				}
+				return action, nil // Event consumed
+			case tview.MouseScrollDown:
+				cur := p.suggestionsPane.GetCurrentItem()
+				if cur < p.suggestionsPane.GetItemCount()-1 {
+					p.suggestionsPane.SetCurrentItem(cur + 1)
+				}
+				return action, nil // Event consumed
 			}
-			return action, nil // Event consumed
-		case tview.MouseScrollDown:
-			cur := p.suggestionsPane.GetCurrentItem()
-			if cur < p.suggestionsPane.GetItemCount()-1 {
-				p.suggestionsPane.SetCurrentItem(cur + 1)
+			return action, event
+		})
+
+		p.suggestionsPane.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+			if event.Key() == tcell.KeyEscape {
+				App.app.SetFocus(p.input)
+				return nil
 			}
-			return action, nil // Event consumed
-		}
-		return action, event
-	})
+			if event.Key() == tcell.KeyUp && p.suggestionsPane.GetCurrentItem() == 0 {
+				App.app.SetFocus(p.input)
+				return nil
+			}
+			return event
+		})
+	}
 
-	p.suggestionsPane.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			App.app.SetFocus(p.input)
-			return nil
-		}
-		if event.Key() == tcell.KeyUp && p.suggestionsPane.GetCurrentItem() == 0 {
-			App.app.SetFocus(p.input)
-			return nil
-		}
-		return event
-	})
-
-	p.updateSuggestions("")
+	if p.settings.showSuggestionsPane {
+		p.updateSuggestions("")
+	}
 
 	// Autocomplete suggestion generator
 	p.input.SetAutocompleteFunc(func(currentText string) (entries []string) {
@@ -160,7 +172,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 		SetDirection(tview.FlexRow)
 
 	p.card.SetBorder(true).
-		SetTitle(" 🚀 SELECT AN OPTION ").
+		//SetTitle(" 🚀 SELECT AN OPTION ").
 		SetTitleColor(colAccent).
 		SetBorderColor(colAccent).
 		SetBackgroundColor(colCardBg).
@@ -168,10 +180,12 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 
 	//  Real-Time Validator (Fires on every keystroke)
 	p.input.SetChangedFunc(func(text string) {
-		p.updateSuggestions(text)
+		if p.settings.showSuggestionsPane {
+			p.updateSuggestions(text)
+		}
 		if strings.TrimSpace(text) == "" {
 			p.card.SetBorderColor(colAccent)
-			p.statusView.SetText("[#6c7086]Type to search. Must match a valid Option.[-]")
+			p.statusView.SetText("[#6c7086]" + p.settings.statusViewLabel + ".[-]")
 			return
 		}
 
@@ -200,16 +214,15 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 
 			p.onAccept(text)
 		}
-	})
-
-	p.input.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyDown || event.Key() == tcell.KeyTab {
-			if p.suggestionsPane.GetItemCount() > 0 {
-				App.app.SetFocus(p.suggestionsPane)
-				return nil
+		p.input.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+			if event.Key() == tcell.KeyDown || event.Key() == tcell.KeyTab {
+				if p.suggestionsPane.GetItemCount() > 0 {
+					App.app.SetFocus(p.suggestionsPane)
+					return nil
+				}
 			}
-		}
-		return event
+			return event
+		})
 	})
 
 	// Keyboard hint banner
@@ -237,8 +250,12 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 			AddItem(p.card, 9, 0, true).
 			AddItem(nil, 0, 1, false),
 			0, 1, true,
-		).
-		AddItem(p.suggestionsPane, 0, 1, false) // blank
+		)
+	if p.settings.showSuggestionsPane && p.suggestionsPane != nil {
+		layout.AddItem(p.suggestionsPane, 0, 1, false) // suggestionsPane
+	} else {
+		layout.AddItem(nil, 0, 1, false) // blank
+	}
 
 	layout.SetBackgroundColor(colBg)
 
@@ -256,7 +273,12 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string))
 // In order to define your'e own validator read the [validateStringInput] type signature
 // from validators.go
 func addSelectWorkPrompt(pageName string, onAccept func(string)) {
-	workPromptPage.build(pageName, "Work", onAccept)
+	settings := promptSettings{
+		statusViewLabel:      " Please choose an option",
+		showSuggestionsPane:  true,
+		suggestionsPaneLabel: "Work Names",
+	}
+	workPromptPage.build(pageName, "Work", onAccept, settings)
 }
 
 // NOTE: before calling this function the user must use either of the
@@ -266,7 +288,12 @@ func addSelectWorkPrompt(pageName string, onAccept func(string)) {
 // In order to define your'e own validator read the [validateStringInput] type signature
 // from validators.go
 func addAddWorkPrompt(pageName string, onAccept func(string)) {
-	addWorkPromptPage.build(pageName, "Work", onAccept)
+	settings := promptSettings{
+		statusViewLabel:      " Please choose a new name",
+		showSuggestionsPane:  true,
+		suggestionsPaneLabel: "Existing Work Names",
+	}
+	addWorkPromptPage.build(pageName, "Work", onAccept, settings)
 }
 
 // NOTE: before calling this function the user must use either of the
@@ -276,20 +303,18 @@ func addAddWorkPrompt(pageName string, onAccept func(string)) {
 // In order to define your'e own validator read the [validateStringInput] type signature
 // from validators.go
 func addTimePrompt(pageName string, onAccept func(string)) {
-	addTimePromptPage.build(pageName, "Time", onAccept)
+	settings := promptSettings{
+		statusViewLabel:     " Please Enter Time",
+		showSuggestionsPane: false,
+	}
+	addTimePromptPage.build(pageName, "Time", onAccept, settings)
 }
 
-func addTimePromptTest(pageName string, onAccept func(string)) {
-	addTimePromptPageTest.build(pageName, "Time", onAccept)
-}
-
-// NOTE: before calling this function the user must use either of the
-// Validate* functions in validators.go or define and set their own validator
-// BEFORE using this function since these function will accept and verify input based
-// on that and if the validator is not set any input is accepted
-// In order to define your'e own validator read the [validateStringInput] type signature
-// from validators.go
-// NOTE: when the page exits (when the user enters a correct input and presses ENTER)
-func addCategoryPrompt(pageName string, onAccept func(string)) {
-	categoryPromptPage.build(pageName, "Category", onAccept)
-}
+//var addTimePromptPageTest = &promptPage{Chan: make(chan []string)}
+//func addTimePromptTest(pageName string, onAccept func(string)) {
+//	settings := promptSettings{
+//		statusViewLabel:     " Please Enter Time",
+//		showSuggestionsPane: false,
+//	}
+//	addTimePromptPageTest.build(pageName, "Time", onAccept, settings)
+//}
