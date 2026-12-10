@@ -68,12 +68,15 @@ type itemPage struct {
 	inputs     []*tview.InputField
 	populating bool // while true, input callbacks are ignored
 	onSave     func([]Item)
-	fillPrices func(Item) string
+	settings   itemsSettings
 }
 
 type itemsSettings struct {
-	itemInformation string
-	itemNames       string
+	itemInformation    string
+	itemNames          string
+	setAutomaticPrices bool                     // if set to true, it will check for prices based on the name of the item
+	getAutomaticPrice  func(name string) string // returns the price based on the name
+	priceFieldIndex    int                      // used if the setAutomaticPrices is set to true
 }
 
 func newItemPage(specs ...fieldSpec) *itemPage {
@@ -98,18 +101,26 @@ var (
 )
 
 func addGetMonjogsPage(name string, onSave func([]Item)) {
+	getPrice := func(name string) string { return db.Codes[name].String() }
 	settings := itemsSettings{
-		itemInformation: "Monjog Information",
-		itemNames:       "Monjogs",
+		itemInformation:    "Monjog Information",
+		itemNames:          "Monjogs",
+		setAutomaticPrices: true,
+		getAutomaticPrice:  getPrice,
+		priceFieldIndex:    2,
 	}
-	getMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() }, settings)
+	getMonjogsPage.build(name, onSave, settings)
 }
 func addGetMaterialsPage(name string, onSave func([]Item)) {
+	getPrice := func(name string) string { return db.Codes[name].String() }
 	settings := itemsSettings{
-		itemInformation: "Material Information",
-		itemNames:       "Materials",
+		itemInformation:    "Material Information",
+		itemNames:          "Materials",
+		setAutomaticPrices: true,
+		getAutomaticPrice:  getPrice,
+		priceFieldIndex:    2,
 	}
-	getMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() }, settings)
+	getMaterialsPage.build(name, onSave, settings)
 }
 
 func addSetMonjogsPage(name string, onSave func([]Item)) {
@@ -117,14 +128,14 @@ func addSetMonjogsPage(name string, onSave func([]Item)) {
 		itemInformation: "Monjog Information",
 		itemNames:       "Monjogs",
 	}
-	setMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() }, settings)
+	setMonjogsPage.build(name, onSave, settings)
 }
 func addSetMaterialsPage(name string, onSave func([]Item)) {
 	settings := itemsSettings{
 		itemInformation: "Material Information",
 		itemNames:       "Materials",
 	}
-	setMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() }, settings)
+	setMaterialsPage.build(name, onSave, settings)
 }
 
 func addSetAdditionalCostsPage(name string, onSave func([]Item)) {
@@ -132,7 +143,7 @@ func addSetAdditionalCostsPage(name string, onSave func([]Item)) {
 		itemInformation: "Information",
 		itemNames:       "Additional Costs",
 	}
-	setAdditionalCostsPage.build(name, onSave, func(it Item) string { return "" }, settings)
+	setAdditionalCostsPage.build(name, onSave, settings)
 }
 
 func addSetPriceTagsPage(name string, onSave func([]Item)) {
@@ -140,7 +151,7 @@ func addSetPriceTagsPage(name string, onSave func([]Item)) {
 		itemInformation: "Price Tag Information",
 		itemNames:       "Price Tags",
 	}
-	setPriceTagsPage.build(name, onSave, func(it Item) string { return "" }, settings)
+	setPriceTagsPage.build(name, onSave, settings)
 }
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
@@ -262,18 +273,6 @@ func (p *itemPage) save() {
 	p.onSave(snapshot)
 }
 
-func (p *itemPage) fill() {
-	if p.populating {
-		return
-	}
-	for _, item := range p.items {
-		result := p.fillPrices(item)
-		if result != "" {
-			p.inputs[2].SetText(result)
-		}
-	}
-}
-
 // returns the changed-callback for field f
 func (p *itemPage) edited(f int) func(string) {
 	return func(text string) {
@@ -289,16 +288,20 @@ func (p *itemPage) edited(f int) func(string) {
 			p.list.SetItemText(i, p.label(p.items[i]), "")
 		}
 		p.renderStatus(i)
+		if f == 0 && p.settings.setAutomaticPrices { // when name gets updated
+			price := p.settings.getAutomaticPrice(text)
+			p.inputs[p.settings.priceFieldIndex].SetText(price)
+		}
 	}
 }
 
 // TODO: add a build settings especially for the price input field
-func (p *itemPage) build(pageName string, onSave func([]Item), fillPrices func(Item) string, settings itemsSettings) {
+func (p *itemPage) build(pageName string, onSave func([]Item), settings itemsSettings) {
 	p.list = tview.NewList()
 	p.form = tview.NewForm()
 	p.status = tview.NewTextView()
 	p.onSave = onSave
-	p.fillPrices = fillPrices
+	p.settings = settings
 
 	p.list.SetBackgroundColor(colCardBg)
 	p.form.SetBackgroundColor(colCardBg)
@@ -320,8 +323,7 @@ func (p *itemPage) build(pageName string, onSave func([]Item), fillPrices func(I
 	}
 	p.form.AddButton("Save", p.save).
 		AddButton("Clear", p.clear).
-		AddButton("Add Item", p.add).
-		AddButton("Fill Prices", p.fill)
+		AddButton("Add Item", p.add)
 
 	p.form.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		_, currentIndex := p.form.GetFocusedItemIndex()
@@ -330,7 +332,7 @@ func (p *itemPage) build(pageName string, onSave func([]Item), fillPrices func(I
 		}
 		if event.Key() == tcell.KeyLeft || event.Key() == tcell.KeyRight {
 			numInputs := len(p.specs) // Number of input fields
-			numButtons := 4           // Number of buttons
+			numButtons := 3           // Number of buttons
 
 			if event.Key() == tcell.KeyLeft {
 				nextIndex := currentIndex - 1
