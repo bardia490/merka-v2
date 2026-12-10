@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 )
 
@@ -39,4 +40,23 @@ func (price Price) String() string {
 	}
 	// priceTag
 	return price.Tag
+}
+
+func ParsePrice(s string) (Price, error) {
+	var p Price
+	if s == "" {
+		return p, ErrPriceEmpty
+	}
+	if v, err := strconv.ParseFloat(s, 64); err == nil {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return p, ErrPriceValue
+		}
+		p.Kind, p.Value = PriceValue, v
+		return p, nil
+	}
+	if _, ok := db.PriceTags[s]; !ok {
+		return p, ErrPriceValue
+	}
+	p.Kind, p.Tag = PriceTag, s
+	return p, nil
 }
