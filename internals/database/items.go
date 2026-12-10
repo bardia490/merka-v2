@@ -98,7 +98,7 @@ func newItemPage(specs ...fieldSpec) *itemPage {
 // the two pages
 var (
 	getMonjogsPage   = newItemPage(nameField, countField, priceField)
-	getMaterialsPage = newItemPage(nameField, countField)
+	getMaterialsPage = newItemPage(nameField, countField, priceField)
 
 	GetMonjogsChan   = getMonjogsPage.Chan
 	GetMaterialsChan = getMaterialsPage.Chan
