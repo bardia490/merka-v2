@@ -25,10 +25,16 @@ type promptPage struct {
 	settings        promptSettings
 }
 
+// settings used for altering the look of the different aspects of the
+// prompt pages.
+// NOTE: if both Suggestions and Hints are set to true the Suggestions
+// will be displayed.
 type promptSettings struct {
 	statusViewLabel      string // label for updating the validation
 	showSuggestionsPane  bool   // wether to show suggestions or not
 	suggestionsPaneLabel string // label for the autocomplete suggestions
+	showHintsPane        bool   // wether to show Hints or not
+	HintsPaneLabel       string // label for the autocomplete Hints
 }
 
 // Package-level instances for different prompt pages
@@ -147,6 +153,29 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 			}
 			return event
 		})
+	} else if p.settings.showHintsPane {
+		p.suggestionsPane = tview.NewList().
+			ShowSecondaryText(false).
+			SetSelectedTextColor(colText).
+			SetSelectedBackgroundColor(colCardBg).
+			SetMainTextColor(colText)
+
+		p.suggestionsPane.SetBorder(true).
+			SetTitle(p.settings.HintsPaneLabel).
+			SetTitleAlign(tview.AlignCenter).
+			SetTitleColor(colAccent).
+			SetBorderColor(colAccent).
+			SetBackgroundColor(colCardBg)
+
+		// Add format examples
+		p.suggestionsPane.AddItem("  [#89b4fa]number[#6c7086] h:[-]      [#a6e3a1]2.5h, 3 h, 0.5H[-]", "", 0, nil)
+		p.suggestionsPane.AddItem("  [#89b4fa]number[#6c7086] m:[-]      [#a6e3a1]45m, 30.5 m, 10M[-]", "", 0, nil)
+		p.suggestionsPane.AddItem("  [#89b4fa]number1[#6c7086] : [#89b4fa]number2[-]  [#a6e3a1]1:30, 2.5:15, 01 : 45.5[-]", "", 0, nil)
+
+		// Optional: disable keyboard navigation
+		p.suggestionsPane.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+			return event // Don't consume any keys
+		})
 	}
 
 	if p.settings.showSuggestionsPane {
@@ -251,8 +280,8 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 			AddItem(nil, 0, 1, false),
 			0, 1, true,
 		)
-	if p.settings.showSuggestionsPane && p.suggestionsPane != nil {
-		layout.AddItem(p.suggestionsPane, 0, 1, false) // suggestionsPane
+	if (p.settings.showSuggestionsPane || p.settings.showHintsPane) && p.suggestionsPane != nil {
+		layout.AddItem(p.suggestionsPane, 0, 1, false) // suggestionsPane or hints page
 	} else {
 		layout.AddItem(nil, 0, 1, false) // blank
 	}
@@ -306,6 +335,8 @@ func addTimePrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
 		statusViewLabel:     " Please Enter Time",
 		showSuggestionsPane: false,
+		showHintsPane:       true,
+		HintsPaneLabel:      "Available Time Formats",
 	}
 	addTimePromptPage.build(pageName, "Time", onAccept, settings)
 }
