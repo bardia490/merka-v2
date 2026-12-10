@@ -63,7 +63,7 @@ func SetValidateBasedOnOptions(options []string) {
 // value being validated is NOT in the [options] slice and returns false otherwise
 func SetValidateBasedOnNotInOptions(options []string) {
 	currentStringValidator = func(in string) (correct bool, msg string) {
-		if !slices.Contains(options, in) {
+		if !slices.Contains(options, in) && in != "" {
 			return true, "✓ Valid"
 		}
 		return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", in)
