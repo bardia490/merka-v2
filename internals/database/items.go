@@ -91,6 +91,11 @@ type itemPage struct {
 	fillPrices func(Item) string
 }
 
+type itemsSettings struct {
+	itemInformation string
+	itemNames       string
+}
+
 func newItemPage(specs ...fieldSpec) *itemPage {
 	return &itemPage{specs: specs, Chan: make(chan []Item)}
 }
@@ -105,10 +110,18 @@ var (
 )
 
 func addGetMonjogsPage(name string, onSave func([]Item)) {
-	getMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() })
+	settings := itemsSettings{
+		itemInformation: "Monjog Information",
+		itemNames:       "Monjogs",
+	}
+	getMonjogsPage.build(name, onSave, func(it Item) string { return db.Codes[it[0]].String() }, settings)
 }
 func addGetMaterialsPage(name string, onSave func([]Item)) {
-	getMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() })
+	settings := itemsSettings{
+		itemInformation: "Material Information",
+		itemNames:       "Materials",
+	}
+	getMaterialsPage.build(name, onSave, func(it Item) string { return db.OtherMaterials[it[0]].String() }, settings)
 }
 
 func (p *itemPage) newItem() Item { return make(Item, len(p.specs)) }
@@ -261,19 +274,19 @@ func (p *itemPage) edited(f int) func(string) {
 }
 
 // TODO: add a build settings especially for the price input field
-func (p *itemPage) build(pageName string, onSave func([]Item), fillingPrices func(Item) string) {
+func (p *itemPage) build(pageName string, onSave func([]Item), fillPrices func(Item) string, settings itemsSettings) {
 	p.list = tview.NewList()
 	p.form = tview.NewForm()
 	p.status = tview.NewTextView()
 	p.onSave = onSave
-	p.fillPrices = fillingPrices
+	p.fillPrices = fillPrices
 
 	p.list.SetBackgroundColor(colCardBg)
 	p.form.SetBackgroundColor(colCardBg)
 
 	p.list.SetBorder(true).
 		SetBorderColor(colBorderMuted).
-		SetTitle(" Items ").
+		SetTitle(settings.itemNames).
 		SetTitleColor(colAccent).
 		SetBorderPadding(0, 0, 1, 1)
 	p.list.ShowSecondaryText(false).
@@ -291,6 +304,32 @@ func (p *itemPage) build(pageName string, onSave func([]Item), fillingPrices fun
 		AddButton("Add Item", p.add).
 		AddButton("Fill Prices", p.fill)
 
+	p.form.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		_, currentIndex := p.form.GetFocusedItemIndex()
+		if currentIndex == -1 { // buttons don't have focus
+			return event
+		}
+		if event.Key() == tcell.KeyLeft || event.Key() == tcell.KeyRight {
+			numInputs := len(p.specs) // Number of input fields
+			numButtons := 4           // Number of buttons
+
+			if event.Key() == tcell.KeyLeft {
+				nextIndex := currentIndex - 1
+				if nextIndex < 0 {
+					nextIndex = numButtons - 1 // Wrap to last button
+				}
+				p.form.SetFocus(numInputs + nextIndex) // non buttons + nextIndex
+			} else {
+				nextIndex := currentIndex + 1
+				if nextIndex >= numButtons {
+					nextIndex = 0 // Wrap to first button
+				}
+				p.form.SetFocus(numInputs + nextIndex)
+			}
+			return nil // Event consumed
+		}
+		return event
+	})
 	p.form.SetButtonsAlign(tview.AlignCenter)
 
 	p.form.SetLabelColor(colCyan).
@@ -302,7 +341,7 @@ func (p *itemPage) build(pageName string, onSave func([]Item), fillingPrices fun
 		SetButtonStyle(tcell.StyleDefault.Background(colSelected).Foreground(colText))
 	p.form.SetBorder(true).
 		SetBorderColor(colBorderMuted).
-		SetTitle(" Information ").
+		SetTitle(settings.itemInformation).
 		SetTitleColor(colAccent).
 		SetBorderPadding(1, 0, 1, 1)
 
@@ -339,109 +378,3 @@ func (p *itemPage) build(pageName string, onSave func([]Item), fillingPrices fun
 	App.pages.AddPage(pageName, layout, true, false)
 	go p.run()
 }
-
-// TODO: the following comments are from a failed attemp to rewrite the widget in a more
-// flexible way. do it whenever you had time in the future
-//var ItemsNamesChan = make(chan []string)    // a channel used for recieving and sending the names needed for the widget labels
-//var ItemsValuesChan = make(chan [][]string) // a channel used for recieving and sending the Values needed for the widget labels
-//
-//type itemPage struct {
-//	// this only the label names used for rendering the names
-//	labelNames []string
-//	// this is the actuall values. every slice will contain
-//	// values for that specific value. e.g LabelValues[i][j] means
-//	// for current value for field i and item j
-//	// labelNames => [Name, Count, Price] => labelValues[ []Name, []Count, []Price]
-//	labelValues [][]string
-//	// this will contain the errors for each item in each category
-//	//e.g LabelValueErrors[i][j] means the error
-//	// for field i and item j
-//	// labelNames => [Name, Count, Price] => labelValueErrors[ []NameErrors, []CountErrors, []PriceErrors]
-//	labelValueErrors [][]error
-//	// a list showing each items name or number (if name hasn't been set yet)
-//	itemList *tview.List
-//	// a form showing each items appropiate information
-//	itemForm *tview.Form
-//	// changed from *tview.List so the status text can wrap
-//	itemStatus *tview.TextView
-//	// flag used to check if were filling in some field
-//	populating bool
-//	// used for rendering the values of the itemStatus page
-//	statuLines []string
-//}
-//
-//// global variable containing the important fields of the widget
-//var itemPageConfig itemPage
-//
-//// IMPORTANT NOTE: this function must run on a seperate goroutine before the app starts
-//// if the user has some data items ready they should use ItemsNamesChan and ItemsValuesChan
-//// to send those data to the widget so the widget can render them. if no value is present
-//// the user can send empty slices to the ItemsValuesChan but the ItemsValuesChan cannot be empty.
-//func UpdateItems() {
-//	// runs forever so we can call this function multiple times during the apps use time
-//	for {
-//		names := <-ItemsNamesChan
-//		values := <-ItemsValuesChan
-//		// all widget access (including addTempItem) now happens inside
-//		// QueueUpdateDraw. tview widgets are not thread-safe, so touching
-//		// them from this goroutine was a race.
-//		App.app.QueueUpdateDraw(func() {
-//			itemPageConfig.labelNames = make([]string, len(names))
-//			copy(itemPageConfig.labelNames, names)
-//			itemPageConfig.labelValues = make([][]string, len(values))
-//			for index, value := range values {
-//				if len(value) == 0 {
-//					itemPageConfig.labelValues[index] = make([]string, 10)
-//				} else {
-//					itemPageConfig.labelValues[index] = make([]string, len(value))
-//					copy(itemPageConfig.labelValues[index], value)
-//				}
-//			}
-//			itemPageConfig.populating = true // don't let rebuilding the list trigger callbacks
-//
-//			// rebuild the list from the received items. Before, loaded
-//			// items were never added to the list, so SetItemText did nothing.
-//			itemPageConfig.itemList.Clear()
-//			// we will use the first Label Value (a.k.a the first field values)
-//			// as the item labels.
-//			for _, it := range itemPageConfig.labelValues[0] {
-//				addListRow(itemLabel(it))
-//			}
-//			itemPageConfig.populating = false
-//
-//			if len(itemPageConfig.labelValues) == 0 {
-//				addTempItem()
-//			}
-//			itemPageConfig.itemList.SetCurrentItem(0)
-//			updateDraw(0)
-//		})
-//	}
-//}
-//
-//// helper that returns the label shown in the list for an item
-//func itemLabel(name string) (label string) {
-//	if name == "" {
-//		return "  • New Item"
-//	}
-//	return "  • " + name
-//}
-//
-//// one place to add a row to the list. The selected handler now only
-//// moves focus to the form. Before, it called updateItemName("") etc.,
-//// which wiped the item's saved data every time you pressed Enter on it.
-//func addListRow(label string) {
-//	itemPageConfig.itemList.AddItem(label, "", 0, func() {
-//		App.app.SetFocus(itemPageConfig.itemForm)
-//	})
-//}
-//
-//func addTempItem() {
-//	itemPageConfig.labelNames = append(itemPageConfig.labelNames, "")
-//	// need to add errors and values as well
-//	idx := len(items) - 1
-//	addListRow("  • New Item")
-//	// select the new item. This fires the list's changed func, which
-//	// calls updateDraw(idx) and clearItemss the form. Before, the form kept the
-//	// previous item's text and the next keystroke edited the wrong data.
-//	item_list.SetCurrentItem(idx)
-//}
