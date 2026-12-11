@@ -41,7 +41,7 @@ func addMenu(page_name string, itemList menu, title string) {
 			case p.ID:
 				p.execute()
 			default:
-				App.pages.SwitchToPage("TODO")
+				App.pages.SwitchToPage(targetID)
 			}
 		})
 	}
