@@ -8,6 +8,24 @@ func addEditorsPage(page_name string) {
 	// Target pages to switch to
 	item_list := menu{
 		{
+			ID:    "Works",
+			label: "Update Monjog/Material/Time in a work",
+			execute: func() {
+				// TODO: clean the following expressions
+				// i wrote this things as a means of proving
+				// my point but it really needs to be cleaned up (Does it?)
+				worknames := make([]string, len(db.Works))
+				i := 0
+				for workname := range db.Works {
+					worknames[i] = workname
+					i += 1
+				}
+				workPromptPage.Chan <- worknames
+				SetValidateBasedOnOptions(worknames)
+				App.pages.SwitchToPage("Select") // select a work
+			},
+		},
+		{
 			ID:    "Monjogs",
 			label: "Update Monjog Prices",
 			execute: func() {

@@ -4,8 +4,10 @@ import "strconv"
 
 func addAllPages() {
 	addEditorsPage("editor")
-	addSelectWorkPrompt("Select", func(string) {
-		App.pages.SwitchToPage("TODO")
+	addSelectWorkPrompt("Select", func(name string) { // for now this is only going to be used for editor
+		App.Results.ValString = name
+		App.Results.IsValueSet = true
+		App.pages.SwitchToPage("WorkEditor")
 	})
 	addTablePage("Table")
 	addTodoPage("TODO")
@@ -74,6 +76,15 @@ func addAllPages() {
 		}
 		App.pages.SwitchToPage("editor")
 	})
+	addSetMonjogsWorkPage("setMonjogsCount", func(items []Item) {
+		// items returned here have the form []{name, count}
+		work_name := App.Results.ValString
+		for _, item := range items {
+			count, _ := ParseCount(item[1]) // they have already been verified
+			db.Works[work_name].Monjogs[item[0]] = float64(count)
+		}
+		App.pages.SwitchToPage("WorkEditor")
+	})
 	addSetMaterialsPage("setMaterials", func(items []Item) {
 		// items returned here have the form []{name, price}
 		for _, item := range items {
@@ -83,6 +94,15 @@ func addAllPages() {
 			}
 		}
 		App.pages.SwitchToPage("editor")
+	})
+	addSetMaterialsWorkPage("setMaterialsCount", func(items []Item) {
+		// items returned here have the form []{name, count}
+		work_name := App.Results.ValString
+		for _, item := range items {
+			count, _ := ParseCount(item[1]) // they have already been verified
+			db.Works[work_name].Materials[item[0]] = float64(count)
+		}
+		App.pages.SwitchToPage("WorkEditor")
 	})
 	addSetAdditionalCostsPage("setAdditionalCosts", func(items []Item) {
 		// items returned here have the form []{name, price}
@@ -104,6 +124,61 @@ func addAllPages() {
 		}
 		App.pages.SwitchToPage("editor")
 	})
+	edit_work_list := menu{
+		{
+			ID:    "Monjogs",
+			label: "update Monjogs name and count for work",
+			execute: func() {
+				work_name := App.Results.ValString
+				// monjogs: map[string]float64
+				monjogs := make([]Item, len(db.Works[work_name].Monjogs)) // [][]string
+				i := 0
+				for codename, count := range db.Works[work_name].Monjogs {
+					monjogs[i] = make([]string, 3)
+					monjogs[i][0] = codename
+					monjogs[i][1] = strconv.FormatFloat(count, 'f', 2, 64)
+					monjogs[i][2] = db.Codes[codename].String()
+					i += 1
+				}
+				SetMonjogsWorkChan <- monjogs
+				App.pages.SwitchToPage("setMonjogsCount")
+			},
+		},
+		{
+			ID:    "Materials",
+			label: "update Materials name and count for work",
+			execute: func() {
+				work_name := App.Results.ValString
+				// monjogs: map[string]float64
+				materials := make([]Item, len(db.Works[work_name].Materials)) // [][]string
+				i := 0
+				for material_name, count := range db.Works[work_name].Materials {
+					materials[i] = make([]string, 2)
+					materials[i][0] = material_name
+					materials[i][1] = strconv.FormatFloat(count, 'f', 2, 64)
+					materials[i][2] = db.OtherMaterials[material_name].String()
+					i += 1
+				}
+				SetMaterialsWorkChan <- materials
+				App.pages.SwitchToPage("setMaterialsCount")
+			},
+		},
+		{
+			ID:    "Time",
+			label: "update time for work",
+			execute: func() {
+				App.pages.SwitchToPage("TODO")
+			},
+		},
+		{
+			ID:    "Start",
+			label: "Back",
+			execute: func() {
+				App.pages.SwitchToPage("editor")
+			},
+		},
+	}
+	addMenu("WorkEditor", edit_work_list, "Work Editor")
 }
 
 func addStartingPage(page_name string) {

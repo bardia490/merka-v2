@@ -88,14 +88,18 @@ var (
 	getMonjogsPage         = newItemPage(nameField, countField, priceField)
 	getMaterialsPage       = newItemPage(nameField, countField, priceField)
 	setMonjogsPage         = newItemPage(nameField, priceField)
+	setMonjogsWorkPage     = newItemPage(nameField, countField, priceField)
 	setMaterialsPage       = newItemPage(nameField, priceField)
+	setMaterialsWorkPage   = newItemPage(nameField, countField, priceField)
 	setAdditionalCostsPage = newItemPage(nameField, priceField)
 	setPriceTagsPage       = newItemPage(nameField, priceField)
 
 	GetMonjogsChan         = getMonjogsPage.Chan
 	GetMaterialsChan       = getMaterialsPage.Chan
 	SetMonjogsChan         = setMonjogsPage.Chan
+	SetMonjogsWorkChan     = setMonjogsWorkPage.Chan
 	SetMaterialsChan       = setMaterialsPage.Chan
+	SetMaterialsWorkChan   = setMaterialsWorkPage.Chan
 	SetAdditionalCostsChan = setAdditionalCostsPage.Chan
 	SetPriceTagsChan       = setPriceTagsPage.Chan
 )
@@ -112,7 +116,7 @@ func addGetMonjogsPage(name string, onSave func([]Item)) {
 	getMonjogsPage.build(name, onSave, settings)
 }
 func addGetMaterialsPage(name string, onSave func([]Item)) {
-	getPrice := func(name string) string { return db.Codes[name].String() }
+	getPrice := func(name string) string { return db.OtherMaterials[name].String() }
 	settings := itemsSettings{
 		itemInformation:    "Material Information",
 		itemNames:          "Materials",
@@ -130,12 +134,37 @@ func addSetMonjogsPage(name string, onSave func([]Item)) {
 	}
 	setMonjogsPage.build(name, onSave, settings)
 }
+
+func addSetMonjogsWorkPage(name string, onSave func([]Item)) {
+	getPrice := func(name string) string { return db.Codes[name].String() }
+	settings := itemsSettings{
+		itemInformation:    "Monjog Information",
+		itemNames:          "Monjogs",
+		setAutomaticPrices: true,
+		getAutomaticPrice:  getPrice,
+		priceFieldIndex:    2,
+	}
+	setMonjogsWorkPage.build(name, onSave, settings)
+}
+
 func addSetMaterialsPage(name string, onSave func([]Item)) {
 	settings := itemsSettings{
 		itemInformation: "Material Information",
 		itemNames:       "Materials",
 	}
 	setMaterialsPage.build(name, onSave, settings)
+}
+
+func addSetMaterialsWorkPage(name string, onSave func([]Item)) {
+	getPrice := func(name string) string { return db.OtherMaterials[name].String() }
+	settings := itemsSettings{
+		itemInformation:    "Material Information",
+		itemNames:          "Materials",
+		setAutomaticPrices: true,
+		getAutomaticPrice:  getPrice,
+		priceFieldIndex:    2,
+	}
+	setMaterialsWorkPage.build(name, onSave, settings)
 }
 
 func addSetAdditionalCostsPage(name string, onSave func([]Item)) {
