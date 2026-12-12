@@ -93,6 +93,20 @@ func addEditorsPage(page_name string) {
 			},
 		},
 		{
+			ID:    "TimePrice",
+			label: "Update Time Price/min",
+			execute: func() {
+				price_tags := make([]string, len(db.PriceTags)) // [][]string
+				i := 0
+				for tag_name := range db.PriceTags {
+					price_tags[i] = tag_name
+					i += 1
+				}
+				addTimePricePromptPage.Chan <- price_tags
+				App.pages.SwitchToPage("SetTimePrice")
+			},
+		},
+		{
 			ID:    "Start",
 			label: "Back",
 			execute: func() {

@@ -41,6 +41,7 @@ type promptSettings struct {
 var workPromptPage = &promptPage{Chan: make(chan []string)}
 var addWorkPromptPage = &promptPage{Chan: make(chan []string)}
 var addTimePromptPage = &promptPage{Chan: make(chan []string)}
+var addTimePricePromptPage = &promptPage{Chan: make(chan []string)}
 
 // updates what the user sees on the suggestions (right) pane
 func (p *promptPage) updateSuggestions(currentText string) {
@@ -339,6 +340,16 @@ func addTimePrompt(pageName string, onAccept func(string)) {
 		HintsPaneLabel:      "Available Time Formats",
 	}
 	addTimePromptPage.build(pageName, "Time", onAccept, settings)
+}
+
+func addTimePricePrompt(pageName string, onAccept func(string)) {
+	settings := promptSettings{
+		statusViewLabel:     " Please Enter Time Price Label",
+		showSuggestionsPane: true,
+		showHintsPane:       false,
+		HintsPaneLabel:      "",
+	}
+	addTimePricePromptPage.build(pageName, "Time Price", onAccept, settings)
 }
 
 //var addTimePromptPageTest = &promptPage{Chan: make(chan []string)}

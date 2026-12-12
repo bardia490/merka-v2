@@ -68,6 +68,11 @@ func addAllPages() {
 		db.Works[work_name] = work
 		App.pages.SwitchToPage("Start")
 	})
+	addTimePricePrompt("SetTimePrice", func(in string) {
+		p, _ := ParsePrice(in)
+		db.Time["price"] = p
+		App.pages.SwitchToPage("Start")
+	})
 	addSetMonjogsPage("setMonjogs", func(items []Item) {
 		// items returned here have the form []{name, price}
 		for _, item := range items {
