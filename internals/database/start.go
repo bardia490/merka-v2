@@ -169,7 +169,9 @@ func addAllPages() {
 			ID:    "Time",
 			label: "update time for work",
 			execute: func() {
-				App.pages.SwitchToPage("TODO")
+				addTimePromptPage.Chan <- []string{}
+				SetValidationBasedOnUserFunc(ValidateTime, "time format is not correct")
+				App.pages.SwitchToPage("GetTimeForWork")
 			},
 		},
 		{
