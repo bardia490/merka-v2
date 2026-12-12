@@ -136,7 +136,8 @@ func addAllPages() {
 				for codename, count := range db.Works[work_name].Monjogs {
 					monjogs[i] = make([]string, 3)
 					monjogs[i][0] = codename
-					monjogs[i][1] = strconv.FormatFloat(count, 'f', 2, 64)
+					float_count := strconv.FormatFloat(count, 'f', 2, 64)
+					monjogs[i][1] = float_count[:len(float_count)-3]
 					monjogs[i][2] = db.Codes[codename].String()
 					i += 1
 				}
@@ -155,7 +156,8 @@ func addAllPages() {
 				for material_name, count := range db.Works[work_name].Materials {
 					materials[i] = make([]string, 2)
 					materials[i][0] = material_name
-					materials[i][1] = strconv.FormatFloat(count, 'f', 2, 64)
+					float_count := strconv.FormatFloat(count, 'f', 2, 64)
+					materials[i][1] = float_count[:len(float_count)-3]
 					materials[i][2] = db.OtherMaterials[material_name].String()
 					i += 1
 				}
