@@ -12,10 +12,21 @@ the app will also be getting new updates to its UI alongside new features and pe
 - (maybe) Add the option to edit work, monjog, price_tags and ...
 
 ## Debugging
+
 ```shell
 # Start the debugger
 $ dlv debug --headless --api-version=2 --listen=127.0.0.1:43000 .\cmd\merka
 
 # Connect to it from another terminal
 $ dlv connect 127.0.0.1:43000
+```
+
+## Building
+
+in order to build from source run the following command:
+
+``` shell
+$ go build ./cmd/merka
+# or in powershell
+$ go build .\cmd\merka
 ```
