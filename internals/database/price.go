@@ -60,3 +60,10 @@ func ParsePrice(s string) (Price, error) {
 	p.Kind, p.Tag = PriceTag, s
 	return p, nil
 }
+
+func validatePrice(s string) (correct bool) {
+	if _, err := ParsePrice(s); err == nil {
+		return true
+	}
+	return false
+}
