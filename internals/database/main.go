@@ -314,7 +314,7 @@ func (work *Work) calcMonjogPrices(output *strings.Builder, settings workWriterS
 			fmt.Println("there was a problem with calculating the price of the monjogs")
 			return 0, err
 		}
-		total_price += price * float64(m_count)
+		total_price += price * float64(m_count) / 175
 		if settings.verbose {
 			// Reusable stack buffer for strconv formatting
 			var numBuf [32]byte
