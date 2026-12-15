@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"merka-v2/pkg/utility"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -519,5 +520,8 @@ func fillWorkTable(multiplier float64) {
 		output.Reset()
 	}
 	// send rows to be used for drawing the table
+	slices.SortFunc(rows, func(a, b []string) int {
+		return strings.Compare(a[0], b[0])
+	})
 	TableRowsChan <- rows
 }

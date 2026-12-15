@@ -159,7 +159,7 @@ func addAllPages() {
 				materials := make([]Item, len(db.Works[work_name].Materials)) // [][]string
 				i := 0
 				for material_name, count := range db.Works[work_name].Materials {
-					materials[i] = make([]string, 2)
+					materials[i] = make([]string, 3)
 					materials[i][0] = material_name
 					float_count := strconv.FormatFloat(count, 'f', 2, 64)
 					materials[i][1] = float_count[:len(float_count)-3]
