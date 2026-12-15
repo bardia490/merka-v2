@@ -344,7 +344,7 @@ func addTimePrompt(pageName string, onAccept func(string)) {
 
 func addTimePricePrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
-		statusViewLabel:     " Please Enter Time Price Label",
+		statusViewLabel:     " Please Enter Time Price",
 		showSuggestionsPane: true,
 		showHintsPane:       false,
 		HintsPaneLabel:      "",
