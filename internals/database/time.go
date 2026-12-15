@@ -24,6 +24,9 @@ type TimeAttributes struct {
 // number m: "45m", "30.5 m", "10M"
 // number1 : number2 : "1:30", "2.5:15", "01 : 45.5"
 func ExtractTime(input string) (minutes float64, success bool) {
+	if minutes, err := strconv.ParseFloat(input, 64); err == nil {
+		return minutes, true
+	}
 	// 1. Check "number h" (Hours)
 	if matches := hoursRegex.FindStringSubmatch(input); len(matches) > 1 {
 		hours, err := strconv.ParseFloat(matches[1], 64)
