@@ -103,6 +103,7 @@ func addEditorsPage(page_name string) {
 					i += 1
 				}
 				addTimePricePromptPage.Chan <- price_tags
+				SetValidationBasedOnUserFunc(validatePrice, "Time Price has to be a number or a price Tag")
 				App.pages.SwitchToPage("SetTimePrice")
 			},
 		},
