@@ -207,24 +207,6 @@ func addStartingPage(page_name string) {
 			},
 		},
 		{
-			ID:    "Select",
-			label: "Select Work Name",
-			execute: func() {
-				// TODO: clean the following expressions
-				// i wrote this things as a means of proving
-				// my point but it really needs to be cleaned up (Does it?)
-				worknames := make([]string, len(db.Works))
-				i := 0
-				for workname := range db.Works {
-					worknames[i] = workname
-					i += 1
-				}
-				workPromptPage.Chan <- worknames
-				SetValidateBasedOnOptions(worknames)
-				App.pages.SwitchToPage("Select")
-			},
-		},
-		{
 			ID:    "AddWork",
 			label: "Add Work",
 			execute: func() {
