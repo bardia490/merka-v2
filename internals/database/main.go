@@ -217,7 +217,7 @@ func getDefaultPrice() float64 {
 }
 
 func SaveDataBaseToFile() error {
-	path := "configs/temp_works.json"
+	path := "configs/works.json"
 	file, err := os.Create(path)
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
