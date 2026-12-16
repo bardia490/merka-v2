@@ -98,7 +98,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 		SetLabel("  " + label + ": ").
 		SetFieldWidth(28).
 		SetPlaceholder("").
-		SetPlaceholderTextColor(colSubtext) //tcell.Color121
+		SetPlaceholderTextColor(colSubtext)
 
 	// Styling the input field
 	p.input.SetLabelColor(colCyan)
@@ -106,10 +106,10 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 	p.input.SetFieldBackgroundColor(tcell.NewHexColor(0x313244))
 	p.input.SetBackgroundColor(colCardBg)
 
-	mainStyle := tcell.StyleDefault.Foreground(colText).Background(colCardBg)
-	selectedStyle := tcell.StyleDefault.Foreground(colAccent).Background(tcell.NewHexColor(0x313244))
+	//mainStyle := tcell.StyleDefault.Foreground(colText).Background(colCardBg)
+	//selectedStyle := tcell.StyleDefault.Foreground(colAccent).Background(tcell.NewHexColor(0x313244))
 
-	p.input.SetAutocompleteStyles(colCardBg, mainStyle, selectedStyle)
+	// p.input.SetAutocompleteStyles(colCardBg, mainStyle, selectedStyle)
 
 	p.suggestionsPane = nil
 	if p.settings.showSuggestionsPane {
@@ -184,18 +184,18 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 	}
 
 	// Autocomplete suggestion generator
-	p.input.SetAutocompleteFunc(func(currentText string) (entries []string) {
-		currentText = strings.TrimSpace(currentText)
-		if currentText == "" {
-			return nil
-		}
-		for _, option := range p.validInputs {
-			if strings.HasPrefix(strings.ToLower(option), strings.ToLower(currentText)) {
-				entries = append(entries, option)
-			}
-		}
-		return entries
-	})
+	//p.input.SetAutocompleteFunc(func(currentText string) (entries []string) {
+	//	currentText = strings.TrimSpace(currentText)
+	//	if currentText == "" {
+	//		return nil
+	//	}
+	//	for _, option := range p.validInputs {
+	//		if strings.HasPrefix(strings.ToLower(option), strings.ToLower(currentText)) {
+	//			entries = append(entries, option)
+	//		}
+	//	}
+	//	return entries
+	//})
 
 	// Outer card container to handle the dynamic border color
 	p.card = tview.NewFlex().
@@ -304,7 +304,7 @@ func (p *promptPage) build(pageName string, label string, onAccept func(string),
 // from validators.go
 func addSelectWorkPrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
-		statusViewLabel:      " Please choose an option",
+		statusViewLabel:      "Please choose an option",
 		showSuggestionsPane:  true,
 		suggestionsPaneLabel: "Work Names",
 	}
@@ -319,7 +319,7 @@ func addSelectWorkPrompt(pageName string, onAccept func(string)) {
 // from validators.go
 func addAddWorkPrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
-		statusViewLabel:      " Please choose a new name",
+		statusViewLabel:      "Please choose a new name",
 		showSuggestionsPane:  true,
 		suggestionsPaneLabel: "Existing Work Names",
 	}
@@ -334,7 +334,7 @@ func addAddWorkPrompt(pageName string, onAccept func(string)) {
 // from validators.go
 func addTimePrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
-		statusViewLabel:     " Please Enter Time",
+		statusViewLabel:     "Please Enter Time",
 		showSuggestionsPane: false,
 		showHintsPane:       true,
 		HintsPaneLabel:      "Available Time Formats",
@@ -344,7 +344,7 @@ func addTimePrompt(pageName string, onAccept func(string)) {
 
 func addTimePricePrompt(pageName string, onAccept func(string)) {
 	settings := promptSettings{
-		statusViewLabel:     " Please Enter Time Price",
+		statusViewLabel:     "Please Enter Time Price",
 		showSuggestionsPane: true,
 		showHintsPane:       false,
 		HintsPaneLabel:      "",
