@@ -66,7 +66,7 @@ func SetValidateBasedOnNotInOptions(options []string) {
 		if !slices.Contains(options, in) && in != "" {
 			return true, "✓ Valid"
 		}
-		return false, fmt.Sprintf("✗ '%s' is not in the allowed list.", in)
+		return false, fmt.Sprintf("✗ '%s' already exists in the list.", in)
 	}
 }
 
